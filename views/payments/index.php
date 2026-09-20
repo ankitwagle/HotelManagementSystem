@@ -3,12 +3,15 @@
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../controllers/PaymentController.php';
 require_once __DIR__ . '/../../controllers/StripeController.php';
+require_once __DIR__ . '/../../models/Reservation.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 requireLogin();
+
+(new Reservation())->expireStaleReservations();
 
 $userId = (int) ($_SESSION['user']['id'] ?? 0);
 
@@ -123,23 +126,25 @@ $paidPaymentsByReservation = [];
 try {
     $paidStmt = $db->query("
         SELECT
-            booking_id,
+            id,
+            reservation_id,
             amount,
             transaction_reference,
-            paid_at
+            paid_at,
+            status
         FROM payments
-        WHERE LOWER(TRIM(status)) = 'paid'
+        WHERE LOWER(TRIM(status)) IN ('paid', 'refunded')
         ORDER BY id DESC
     ");
 
     while ($paidPayment = $paidStmt->fetch(PDO::FETCH_ASSOC)) {
-        $bookingId = (int) $paidPayment['booking_id'];
+        $reservationId = (int) $paidPayment['reservation_id'];
 
         /*
          * Keep the latest paid record for each reservation.
          */
-        if (!isset($paidPaymentsByReservation[$bookingId])) {
-            $paidPaymentsByReservation[$bookingId] = $paidPayment;
+        if (!isset($paidPaymentsByReservation[$reservationId])) {
+            $paidPaymentsByReservation[$reservationId] = $paidPayment;
         }
     }
 } catch (PDOException $e) {
@@ -275,36 +280,15 @@ try {
     </div>
 
     <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/rooms/index.php">
-            Rooms
-        </a>
-
-        <a href="/views/bookings/index.php">
-            My Reservations
-        </a>
-
-        <a href="/views/payments/index.php">
-            Payments
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
+    <a href="/index.php">Home</a>
+    <a href="/views/rooms/index.php">Rooms</a>
+    <a href="/views/reservations/index.php">My Reservations</a>
+    <a href="/views/payments/index.php">Payments</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/feedback/index.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+</nav>
 
 </header>
 
@@ -498,7 +482,9 @@ try {
 
                             <div class="paid-message">
 
-                                ✓ Payment Completed
+                                <?= $payment['status'] === 'refunded'
+                                    ? '↩ Refunded'
+                                    : '✓ Payment Completed' ?>
 
                                 <?php if (
                                     !empty(
@@ -519,6 +505,13 @@ try {
                                     ) ?>
 
                                 <?php endif; ?>
+
+                                <?php if (!empty($payment['paid_at'])): ?>
+                                    <br>Payment date: <?= htmlspecialchars($payment['paid_at']) ?>
+                                <?php endif; ?>
+
+                                <br>
+                                <a href="/views/payments/receipt.php?payment_id=<?= (int) $payment['id'] ?>">View Receipt</a>
 
                             </div>
 

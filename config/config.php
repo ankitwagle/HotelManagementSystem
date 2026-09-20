@@ -1,5 +1,8 @@
 <?php
+require_once __DIR__ . '/../vendor/autoload.php';
 
+$dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
+$dotenv->safeLoad();
 /*
 |--------------------------------------------------------------------------
 | Session
@@ -29,6 +32,15 @@ define(
     'http://localhost:8000'
 );
 
+define('HOTEL_NAME', 'LuxeStay Hotel');
+define('HOTEL_CITY', 'Budhanilkantha, Kathmandu, Nepal');
+define('HOTEL_ADDRESS', '');
+define('HOTEL_LATITUDE', '');
+define('HOTEL_LONGITUDE', '');
+define('HOTEL_MAP_URL', '');
+define('HOTEL_PHONE', '');
+define('HOTEL_EMAIL', '');
+
 
 /*
 |--------------------------------------------------------------------------
@@ -54,7 +66,17 @@ function isAdmin(): bool
 {
     return isLoggedIn()
         && isset($_SESSION['user']['role'])
-        && $_SESSION['user']['role'] === 'admin';
+        && in_array(
+            $_SESSION['user']['role'],
+            ['admin', 'ceo'],
+            true
+        );
+}
+
+function isCEO(): bool
+{
+    return isLoggedIn()
+        && ($_SESSION['user']['role'] ?? '') === 'ceo';
 }
 
 
@@ -76,6 +98,28 @@ function requireLogin(): void
 function requireAdmin(): void
 {
     if (!isAdmin()) {
+        header('Location: /login.php');
+        exit;
+    }
+}
+
+function isOperationalAdmin(): bool
+{
+    return isLoggedIn()
+        && ($_SESSION['user']['role'] ?? '') === 'admin';
+}
+
+function requireOperationalAdmin(): void
+{
+    if (!isOperationalAdmin()) {
+        http_response_code(403);
+        exit('Operational administrator access required.');
+    }
+}
+
+function requireCEO(): void
+{
+    if (!isCEO()) {
         header('Location: /login.php');
         exit;
     }

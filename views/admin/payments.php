@@ -18,10 +18,7 @@ if (!isset($_SESSION['user'])) {
     exit;
 }
 
-if (($_SESSION['user']['role'] ?? '') !== 'admin') {
-    http_response_code(403);
-    exit('Access denied. Admin access required.');
-}
+requireOperationalAdmin();
 
 /*
 |--------------------------------------------------------------------------
@@ -113,7 +110,7 @@ try {
               AND NOT EXISTS (
                   SELECT 1
                   FROM payments p
-                  WHERE p.booking_id = r.id
+                  WHERE p.reservation_id = r.id
                     AND p.status = 'paid'
               )
         ")
@@ -138,7 +135,7 @@ try {
     $stmt = $db->query("
         SELECT
             p.id,
-            p.booking_id,
+            p.reservation_id,
             p.amount,
             p.payment_method,
             p.transaction_reference,
@@ -159,7 +156,7 @@ try {
         FROM payments p
 
         INNER JOIN reservations r
-            ON p.booking_id = r.id
+            ON p.reservation_id = r.id
 
         INNER JOIN users u
             ON r.user_id = u.id
@@ -217,7 +214,7 @@ try {
           AND NOT EXISTS (
               SELECT 1
               FROM payments p
-              WHERE p.booking_id = r.id
+              WHERE p.reservation_id = r.id
                 AND p.status = 'paid'
           )
 
@@ -302,7 +299,7 @@ try {
         ->query("
             SELECT COUNT(*)
             FROM payments
-            WHERE booking_id IN (
+            WHERE reservation_id IN (
                 SELECT id FROM reservations WHERE status = 'cancel_requested'
             )
         ")
@@ -497,68 +494,7 @@ try {
 
 <body class="admin-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/admin/index.php">
-            Dashboard
-        </a>
-
-        <a href="/views/admin/reservations.php">
-            Reservations
-        </a>
-
-        <a href="/views/admin/customers.php">
-            Guests
-        </a>
-
-        <a href="/views/admin/rooms.php">
-            Rooms
-        </a>
-
-        <a href="/views/admin/payments.php">
-            Payments
-        </a>
-
-        <a href="/views/admin/reports.php">
-            Reports
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a class="nav-cta" href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
-
-</header>
+<?php require_once __DIR__ . '/../partials/site-header.php'; ?>
 
 <main>
 
@@ -798,7 +734,7 @@ try {
                         </td>
 
                         <td>
-                            #<?= (int) $payment['booking_id'] ?>
+                            #<?= (int) $payment['reservation_id'] ?>
                         </td>
 
                         <td>

@@ -223,6 +223,123 @@ body.customer-ui footer strong {
     font-family: Georgia, "Times New Roman", serif;
 }
 
+.reviews-page {
+    max-width: 1180px;
+}
+
+.reviews-page > h1 {
+    margin-bottom: 12px;
+}
+
+.review-section {
+    margin-top: 42px;
+}
+
+.review-stay-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 22px;
+}
+
+.review-stay-card {
+    overflow: hidden;
+    background: #fffdf9;
+    border: 1px solid rgba(16, 29, 47, .1);
+    border-radius: 18px;
+    box-shadow: 0 12px 35px rgba(16, 29, 47, .07);
+}
+
+.review-stay-card > img {
+    width: 100%;
+    height: 180px;
+    display: block;
+    object-fit: cover;
+}
+
+.review-card-body {
+    padding: 22px;
+}
+
+.review-card-body h3 {
+    margin: 4px 0 8px;
+    color: #101d2f;
+}
+
+.review-card-body > p:not(.eyebrow) {
+    color: #687282;
+}
+
+.review-form {
+    display: grid;
+    gap: 13px;
+    margin-top: 20px;
+}
+
+.review-form label {
+    display: grid;
+    gap: 6px;
+    color: #425066;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.review-form input,
+.review-form select,
+.review-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+}
+
+.review-form textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+.review-form button {
+    border: 0;
+    background: #b9954b;
+    color: #fff;
+    cursor: pointer;
+}
+
+.submitted-review small,
+.public-reviews small {
+    color: #687282;
+}
+
+.empty-state {
+    padding: 24px;
+    background: #fffdf9;
+    border: 1px dashed #d9dfe8;
+    border-radius: 14px;
+    color: #687282;
+}
+
+.public-room-reviews {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(16, 29, 47, .1);
+}
+
+.public-room-reviews blockquote {
+    margin: 12px 0 0;
+    color: #687282;
+    font-size: 13px;
+}
+
+.public-room-reviews blockquote small {
+    display: block;
+    margin-top: 5px;
+}
+
+.review-empty {
+    margin: 10px 0 0;
+    color: #687282;
+    font-size: 13px;
+}
+
+
 body.customer-ui .status-panel,
 body.customer-ui .payment-message,
 body.customer-ui .reservation-message,
@@ -288,4 +405,10 @@ body.customer-ui .otp-card {
     body.customer-ui > footer {
         display: none;
     }
+}
+header.site-header,
+body.customer-ui > header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
 }

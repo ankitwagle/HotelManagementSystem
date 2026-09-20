@@ -45,6 +45,7 @@ if (
     $email = trim($_POST['email'] ?? '');
     $phone = trim($_POST['phone'] ?? '');
     $address = trim($_POST['address'] ?? '');
+    $gender = trim($_POST['gender'] ?? '');
 
     if ($name === '' || $email === '') {
 
@@ -54,6 +55,35 @@ if (
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 
         $message = 'Please enter a valid email address.';
+        $messageType = 'error';
+
+    } elseif (
+        str_starts_with($phone, '+977')
+        && !preg_match('/^\+977\s*9[78][0-9]{8}$/', $phone)
+    ) {
+
+        $message = 'Nepal phone numbers must contain 10 digits and begin with 97 or 98.';
+        $messageType = 'error';
+
+    } elseif (
+        !str_starts_with($phone, '+977')
+        && $phone !== ''
+        && !preg_match('/^[0-9]{7,15}$/', preg_replace('/\D+/', '', $phone))
+    ) {
+
+        $message = 'Please enter a valid phone number.';
+        $messageType = 'error';
+
+    } elseif (
+        $gender !== ''
+        && !in_array(
+            $gender,
+            ['Male', 'Female', 'Other', 'Prefer not to say'],
+            true
+        )
+    ) {
+
+        $message = 'Please select a valid gender option.';
         $messageType = 'error';
 
     } else {
@@ -90,7 +120,8 @@ if (
                     name = ?,
                     email = ?,
                     phone = ?,
-                    address = ?
+                    address = ?,
+                    gender = ?
                 WHERE id = ?
             ");
 
@@ -99,6 +130,7 @@ if (
                 $email,
                 $phone,
                 $address,
+                $gender !== '' ? $gender : null,
                 $userId
             ]);
 
@@ -132,6 +164,7 @@ $stmt = $db->prepare("
         email,
         phone,
         address,
+        gender,
         role,
         created_at
     FROM users
@@ -348,77 +381,40 @@ if (!$customer) {
     </div>
 
     <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <?php if (
-            isLoggedIn() &&
-            ($_SESSION['user']['role'] ?? '') === 'admin'
-        ): ?>
-
-            <a href="/views/admin/index.php">
-                Dashboard
-            </a>
-
-            <a href="/views/admin/reservations.php">
-                Reservations
-            </a>
-
-            <a href="/views/admin/customers.php">
-                Guests
-            </a>
-
-            <a href="/views/admin/rooms.php">
-                Rooms
-            </a>
-
-            <a href="/views/admin/payments.php">
-                Payments
-            </a>
-
-            <a href="/views/admin/reports.php">
-                Reports
-            </a>
-
-            <a href="/views/notifications/index.php">
-                Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-            </a>
-
-            <a href="/views/customers/profile.php">
-                Profile
-            </a>
-
-        <?php else: ?>
-
-            <a href="/views/rooms/index.php">
-                Rooms
-            </a>
-
-            <a href="/views/bookings/index.php">
-                My Reservations
-            </a>
-
-            <a href="/views/payments/index.php">
-                Payments
-            </a>
-
-            <a href="/views/notifications/index.php">
-                Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-            </a>
-
-            <a href="/views/customers/profile.php">
-                Profile
-            </a>
-
-        <?php endif; ?>
-
-        <a href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
+<?php if (isCEO()): ?>
+    <a href="/index.php">Home</a>
+    <a href="/views/admin/index.php">Dashboard</a>
+    <a href="/views/admin/customers.php">Guests</a>
+    <a href="/views/admin/rooms.php">Rooms</a>
+    <a href="/views/admin/reports.php">Reports</a>
+    <a href="/views/admin/administrators.php">Administrators</a>
+    <a href="/views/notifications/index.php">Notifications</a>
+    <a href="/views/admin/feedback.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+<?php elseif (isLoggedIn() && in_array(($_SESSION['user']['role'] ?? ''), ['admin'], true)): ?>
+    <a href="/index.php">Home</a>
+    <a href="/views/admin/index.php">Dashboard</a>
+    <a href="/views/admin/reservations.php">Reservations</a>
+    <a href="/views/admin/customers.php">Guests</a>
+    <a href="/views/admin/rooms.php">Rooms</a>
+    <a href="/views/admin/payments.php">Payments</a>
+    <a href="/views/admin/reports.php">Reports</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/admin/feedback.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+<?php else: ?>
+    <a href="/index.php">Home</a>
+    <a href="/views/rooms/index.php">Rooms</a>
+    <a href="/views/reservations/index.php">My Reservations</a>
+    <a href="/views/payments/index.php">Payments</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/feedback/index.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+<?php endif; ?>
+</nav>
 
 </header>
 
@@ -501,6 +497,8 @@ if (!$customer) {
                     value="<?= htmlspecialchars(
                         $customer['phone'] ?? ''
                     ) ?>"
+                    pattern="\+977\s*9[78][0-9]{8}|[0-9]{7,15}"
+                    title="Use +977 followed by 10 digits beginning with 97 or 98 for Nepal numbers, or a 7 to 15 digit international number."
                 >
 
             </div>

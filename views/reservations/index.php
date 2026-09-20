@@ -63,36 +63,15 @@ $reservations = $reservationModel->getUserReservations($userId);
     </div>
 
     <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/rooms/index.php">
-            Rooms
-        </a>
-
-        <a href="/views/bookings/index.php">
-            My Reservations
-        </a>
-
-        <a href="/views/payments/index.php">
-            Payments
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
+    <a href="/index.php">Home</a>
+    <a href="/views/rooms/index.php">Rooms</a>
+    <a href="/views/reservations/index.php">My Reservations</a>
+    <a href="/views/payments/index.php">Payments</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/feedback/index.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+</nav>
 
 </header>
 
@@ -221,7 +200,7 @@ $reservations = $reservationModel->getUserReservations($userId);
                     </p>
 
                     <a
-                        href="/views/bookings/cancel.php?id=<?= (int) $reservation['id'] ?>"
+                        href="/views/reservations/cancel.php?id=<?= (int) $reservation['id'] ?>"
                     >
                         View Reservation Details →
                     </a>

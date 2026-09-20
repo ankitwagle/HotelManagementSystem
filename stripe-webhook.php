@@ -109,6 +109,26 @@ if ($event->type === 'checkout.session.completed') {
     try {
 
         $paymentModel = new Payment();
+        $reservation = $paymentModel->getWebhookReservation($reservationId);
+
+        if (!$reservation) {
+            http_response_code(400);
+            exit('Reservation not found.');
+        }
+
+        if ((int) $reservation['user_id'] !== $userId) {
+            http_response_code(400);
+            exit('Payment ownership mismatch.');
+        }
+
+        $expectedAmount = round(
+            (float) $reservation['expected_amount'],
+            2
+        );
+        if (abs($amount - $expectedAmount) > 0.01) {
+            http_response_code(400);
+            exit('Payment amount mismatch.');
+        }
 
         /*
          * Idempotency protection:
@@ -182,6 +202,31 @@ if ($event->type === 'checkout.session.completed') {
         http_response_code(500);
 
         exit('Database error.');
+    } catch (RuntimeException $e) {
+        $paymentIntent = (string) ($session->payment_intent ?? '');
+        if ($paymentIntent === '') {
+            http_response_code(500);
+            exit('Late payment requires manual review.');
+        }
+
+        try {
+            $stripe = new \Stripe\StripeClient($stripeConfig['secret_key']);
+            $stripe->refunds->create(
+                [
+                    'payment_intent' => $paymentIntent,
+                    'metadata' => [
+                        'reservation_id' => (string) $reservationId,
+                        'reason' => 'reservation_payment_deadline_expired'
+                    ]
+                ],
+                ['idempotency_key' => 'late-payment-refund-' . $transactionReference]
+            );
+            http_response_code(200);
+            exit('Late payment refunded.');
+        } catch (Exception $refundException) {
+            http_response_code(500);
+            exit('Late payment refund requires retry.');
+        }
     }
 }
 

@@ -15,7 +15,11 @@ if (session_status() === PHP_SESSION_NONE) {
 
 if (
     !isset($_SESSION['user']) ||
-    ($_SESSION['user']['role'] ?? '') !== 'admin'
+    !in_array(
+        ($_SESSION['user']['role'] ?? ''),
+        ['admin', 'ceo'],
+        true
+    )
 ) {
     http_response_code(403);
     exit('Access denied. Admin access required.');
@@ -50,6 +54,7 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     isset($_POST['delete_customer'])
 ) {
+    requireOperationalAdmin();
 
     $customerId = (int) ($_POST['customer_id'] ?? 0);
 
@@ -499,7 +504,14 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
     </div>
 
     <nav>
-
+        <?php if (isCEO()): ?>
+        <a href="/index.php">Home</a><a href="/views/admin/index.php">Dashboard</a>
+        <a href="/views/admin/customers.php">Guests</a><a href="/views/admin/rooms.php">Rooms</a>
+        <a href="/views/admin/reports.php">Reports</a><a href="/views/admin/administrators.php">Administrators</a>
+        <a href="/views/notifications/index.php">Notifications</a><a href="/views/admin/feedback.php">Reviews</a>
+        <a href="/views/customers/profile.php">Profile</a>
+        <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php else: ?>
         <a href="/index.php">
             Home
         </a>
@@ -508,9 +520,10 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
             Dashboard
         </a>
 
-        <a href="/views/admin/reservations.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/reservations.php">
             Reservations
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/customers.php">
             Guests
@@ -520,13 +533,20 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
             Rooms
         </a>
 
-        <a href="/views/admin/payments.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/payments.php">
             Payments
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/reports.php">
             Reports
         </a>
+
+        <a href="/views/admin/feedback.php">
+            Reviews
+        </a>
+
+        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
 
         <a href="/views/notifications/index.php">
             Notifications
@@ -539,7 +559,7 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
         <a class="nav-cta" href="/logout.php">
             Logout
         </a>
-
+        <?php endif; ?>
     </nav>
 
 </header>

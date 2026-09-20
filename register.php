@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $countryCode = trim($_POST['country_code'] ?? '');
     $phoneNumber = trim($_POST['phone'] ?? '');
     $address = trim($_POST['address'] ?? '');
+    $gender = trim($_POST['gender'] ?? '');
     $password = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
 
@@ -45,6 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     /*
      * PHONE
      */
+    } elseif (
+        $countryCode === '+977'
+        && !preg_match('/^9[78][0-9]{8}$/', $phoneNumber)
+    ) {
+
+        $error = 'Nepal phone numbers must contain 10 digits and begin with 97 or 98.';
+
     } elseif (!preg_match('/^[0-9]{7,15}$/', $phoneNumber)) {
 
         $error = 'Phone number must contain 7 to 15 digits.';
@@ -91,6 +99,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $error = 'Passwords do not match.';
 
+    } elseif (
+        $gender !== ''
+        && !in_array(
+            $gender,
+            ['Male', 'Female', 'Other', 'Prefer not to say'],
+            true
+        )
+    ) {
+
+        $error = 'Please select a valid gender option.';
+
     } else {
 
         $phone = $countryCode . ' ' . $phoneNumber;
@@ -102,7 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email,
             $phone,
             $address,
-            $password
+            $password,
+            $gender !== '' ? $gender : null
         );
 
         if ($result['success']) {

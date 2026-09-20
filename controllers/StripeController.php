@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../models/Reservation.php';
 
 class StripeController
 {
@@ -34,6 +35,8 @@ class StripeController
         array $reservation,
         int $userId
     ): array {
+
+        (new Reservation())->expireStaleReservations();
 
         try {
 

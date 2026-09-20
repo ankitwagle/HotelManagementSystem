@@ -52,7 +52,7 @@ class Otp
             ? 'NULL'
             : '?';
 
-        // Create a new OTP valid for 30 seconds.
+        // Create a new OTP valid for 60 seconds.
         $stmt = $this->db->prepare("
             INSERT INTO otps
             (
@@ -69,7 +69,7 @@ class Otp
                 ?,
                 {$reservationValue},
                 ?,
-                DATE_ADD(NOW(), INTERVAL 30 SECOND),
+                DATE_ADD(NOW(), INTERVAL 60 SECOND),
                 0,
                 0,
                 NOW()

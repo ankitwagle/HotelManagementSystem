@@ -25,17 +25,21 @@ $db = Database::connect();
  * Get the payment together with the reservation,
  * room and customer information.
  *
- * payments.booking_id contains the reservation ID
+ * payments.reservation_id contains the reservation ID
  * in the current database structure.
  */
 $stmt = $db->prepare("
     SELECT
         p.id AS payment_id,
-        p.booking_id,
+        p.reservation_id,
         p.amount,
         p.payment_method,
         p.transaction_reference,
         p.status AS payment_status,
+        p.service_charge,
+        p.refund_amount,
+        p.refund_reference,
+        p.refunded_at,
         p.paid_at,
         p.created_at AS payment_created_at,
 
@@ -46,15 +50,17 @@ $stmt = $db->prepare("
         r.status AS reservation_status,
 
         rm.room_type AS room_name,
+        rm.room_number,
         rm.price AS room_price,
 
         u.name AS customer_name,
-        u.email AS customer_email
+        u.email AS customer_email,
+        u.phone AS customer_phone
 
     FROM payments p
 
     INNER JOIN reservations r
-        ON p.booking_id = r.id
+        ON p.reservation_id = r.id
 
     INNER JOIN rooms rm
         ON r.room_id = rm.id
@@ -99,6 +105,12 @@ $paymentStatus = strtolower(
 );
 
 $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
+$invoiceNumber = 'LUXE-' . str_pad(
+    (string) $payment['payment_id'],
+    8,
+    '0',
+    STR_PAD_LEFT
+);
 
 ?>
 
@@ -326,32 +338,15 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
     </div>
 
     <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/rooms/index.php">
-            Rooms
-        </a>
-
-        <a href="/views/bookings/index.php">
-            My Reservations
-        </a>
-
-        <a href="/views/payments/index.php">
-            Payments
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-        </a>
-
-        <a href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
+    <a href="/index.php">Home</a>
+    <a href="/views/rooms/index.php">Rooms</a>
+    <a href="/views/reservations/index.php">My Reservations</a>
+    <a href="/views/payments/index.php">Payments</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/feedback/index.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+</nav>
 
 </header>
 
@@ -373,7 +368,7 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                 </p>
 
                 <h1>
-                    Payment Successful
+                    LuxeStay Hotel Billing Receipt
                 </h1>
 
                 <p>
@@ -406,6 +401,11 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                 </div>
 
                 <div class="receipt-row">
+                    <span class="receipt-label">Receipt / Invoice</span>
+                    <span class="receipt-value"><?= htmlspecialchars($invoiceNumber) ?></span>
+                </div>
+
+                <div class="receipt-row">
 
                     <span class="receipt-label">
                         Reservation
@@ -416,6 +416,28 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                     </span>
 
                 </div>
+
+                <div class="receipt-row">
+                    <span class="receipt-label">Payment Status</span>
+                    <span class="receipt-value"><?= htmlspecialchars(ucfirst($paymentStatus)) ?></span>
+                </div>
+
+                <?php if (!empty($payment['refunded_at'])): ?>
+                    <div class="receipt-row">
+                        <span class="receipt-label">Refund</span>
+                        <span class="receipt-value">
+                            $<?= number_format((float) $payment['refund_amount'], 2) ?>
+                            after $<?= number_format((float) $payment['service_charge'], 2) ?> service charge
+                        </span>
+                    </div>
+                    <div class="receipt-row">
+                        <span class="receipt-label">Refund Reference / Date</span>
+                        <span class="receipt-value">
+                            <?= htmlspecialchars($payment['refund_reference'] ?? '') ?>
+                            / <?= htmlspecialchars($payment['refunded_at']) ?>
+                        </span>
+                    </div>
+                <?php endif; ?>
 
                 <div class="receipt-row">
 
@@ -432,6 +454,11 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                 </div>
 
                 <div class="receipt-row">
+                    <span class="receipt-label">Phone</span>
+                    <span class="receipt-value"><?= htmlspecialchars($payment['customer_phone'] ?? 'Not provided') ?></span>
+                </div>
+
+                <div class="receipt-row">
 
                     <span class="receipt-label">
                         Payment Method
@@ -443,6 +470,16 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                         ) ?>
                     </span>
 
+                </div>
+
+                <div class="receipt-row">
+                    <span class="receipt-label">Room Number</span>
+                    <span class="receipt-value"><?= htmlspecialchars($payment['room_number']) ?></span>
+                </div>
+
+                <div class="receipt-row">
+                    <span class="receipt-label">Price Per Night</span>
+                    <span class="receipt-value">$<?= number_format((float) $payment['room_price'], 2) ?></span>
                 </div>
 
                 <div class="receipt-row">
@@ -616,10 +653,17 @@ $paidAt = $payment['paid_at'] ?: $payment['payment_created_at'];
                 </a>
 
                 <a
-                    href="/views/bookings/index.php"
+                    href="/views/reservations/index.php"
                     class="receipt-button secondary"
                 >
                     My Reservations
+                </a>
+
+                <a
+                    href="/views/reservations/cancel.php?id=<?= (int) $payment['reservation_id'] ?>"
+                    class="receipt-button secondary"
+                >
+                    Back to Reservation
                 </a>
 
                 <button

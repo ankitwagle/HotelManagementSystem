@@ -18,7 +18,7 @@ if (!isset($_SESSION['user'])) {
     exit;
 }
 
-if (($_SESSION['user']['role'] ?? '') !== 'admin') {
+if (!in_array(($_SESSION['user']['role'] ?? ''), ['admin', 'ceo'], true)) {
     http_response_code(403);
     exit('Access denied. Admin access required.');
 }
@@ -178,12 +178,12 @@ try {
 |
 | These filters are used for:
 |
-| - Total bookings
-| - Customer booking frequency
+| - Total reservations
+| - Customer reservation frequency
 | - Most booked room types
 | - Most booked physical rooms
 |
-| Default = confirmed + approved bookings.
+| Default = confirmed + approved reservations.
 |
 */
 
@@ -228,10 +228,10 @@ if ($roomType !== '') {
 
 /*
 |--------------------------------------------------------------------------
-| Booking Date
+| Reservation Date
 |--------------------------------------------------------------------------
 |
-| Booking reports use reservation created_at.
+| Reservation reports use reservation created_at.
 |
 */
 
@@ -255,11 +255,11 @@ $reservationWhereSql =
 
 /*
 |--------------------------------------------------------------------------
-| Selected Period - Total Bookings
+| Selected Period - Total Reservations
 |--------------------------------------------------------------------------
 */
 
-$selectedBookings = 0;
+$selectedReservations = 0;
 
 try {
 
@@ -273,12 +273,12 @@ try {
 
     $stmt->execute($reservationParams);
 
-    $selectedBookings =
+    $selectedReservations =
         (int) $stmt->fetchColumn();
 
 } catch (PDOException $e) {
 
-    $selectedBookings = 0;
+    $selectedReservations = 0;
 
 }
 
@@ -368,7 +368,7 @@ try {
         FROM payments p
 
         INNER JOIN reservations r
-            ON p.booking_id = r.id
+            ON p.reservation_id = r.id
 
         INNER JOIN rooms rm
             ON r.room_id = rm.id
@@ -389,11 +389,11 @@ try {
 
 /*
 |--------------------------------------------------------------------------
-| Today's Bookings
+| Today's Reservations
 |--------------------------------------------------------------------------
 */
 
-$todayBookings = 0;
+$todayReservations = 0;
 
 try {
 
@@ -428,12 +428,12 @@ try {
 
     $stmt->execute($todayParams);
 
-    $todayBookings =
+    $todayReservations =
         (int) $stmt->fetchColumn();
 
 } catch (PDOException $e) {
 
-    $todayBookings = 0;
+    $todayReservations = 0;
 
 }
 
@@ -466,7 +466,7 @@ try {
 
 /*
 |--------------------------------------------------------------------------
-| Customer Booking Frequency
+| Customer Reservation Frequency
 |--------------------------------------------------------------------------
 */
 
@@ -478,7 +478,7 @@ try {
         SELECT
             u.name,
             u.email,
-            COUNT(r.id) AS booking_count
+            COUNT(r.id) AS reservation_count
 
         FROM reservations r
 
@@ -496,7 +496,7 @@ try {
             u.email
 
         ORDER BY
-            booking_count DESC,
+            reservation_count DESC,
             u.name ASC
     ");
 
@@ -524,7 +524,7 @@ try {
     $stmt = $db->prepare("
         SELECT
             rm.room_type,
-            COUNT(r.id) AS booking_count
+            COUNT(r.id) AS reservation_count
 
         FROM reservations r
 
@@ -537,7 +537,7 @@ try {
             rm.room_type
 
         ORDER BY
-            booking_count DESC,
+            reservation_count DESC,
             rm.room_type ASC
     ");
 
@@ -566,7 +566,7 @@ try {
         SELECT
             rm.room_number,
             rm.room_type,
-            COUNT(r.id) AS booking_count
+            COUNT(r.id) AS reservation_count
 
         FROM reservations r
 
@@ -581,7 +581,7 @@ try {
             rm.room_type
 
         ORDER BY
-            booking_count DESC,
+            reservation_count DESC,
             rm.room_number ASC
     ");
 
@@ -696,7 +696,7 @@ try {
         FROM payments p
 
         INNER JOIN reservations r
-            ON p.booking_id = r.id
+            ON p.reservation_id = r.id
 
         INNER JOIN rooms rm
             ON r.room_id = rm.id
@@ -1177,7 +1177,14 @@ if ($fromDate !== '' && $toDate !== '') {
     </div>
 
     <nav>
-
+        <?php if (isCEO()): ?>
+        <a href="/index.php">Home</a><a href="/views/admin/index.php">Dashboard</a>
+        <a href="/views/admin/customers.php">Guests</a><a href="/views/admin/rooms.php">Rooms</a>
+        <a href="/views/admin/reports.php">Reports</a><a href="/views/admin/administrators.php">Administrators</a>
+        <a href="/views/notifications/index.php">Notifications</a><a href="/views/admin/feedback.php">Reviews</a>
+        <a href="/views/customers/profile.php">Profile</a>
+        <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php else: ?>
         <a href="/index.php">
             Home
         </a>
@@ -1186,9 +1193,10 @@ if ($fromDate !== '' && $toDate !== '') {
             Dashboard
         </a>
 
-        <a href="/views/admin/reservations.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/reservations.php">
             Reservations
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/customers.php">
             Guests
@@ -1198,13 +1206,20 @@ if ($fromDate !== '' && $toDate !== '') {
             Rooms
         </a>
 
-        <a href="/views/admin/payments.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/payments.php">
             Payments
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/reports.php">
             Reports
         </a>
+
+        <a href="/views/admin/feedback.php">
+            Reviews
+        </a>
+
+        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
 
         <a href="/views/notifications/index.php">
             Notifications
@@ -1217,7 +1232,7 @@ if ($fromDate !== '' && $toDate !== '') {
         <a class="nav-cta" href="/logout.php">
             Logout
         </a>
-
+        <?php endif; ?>
     </nav>
 
 </header>
@@ -1237,7 +1252,7 @@ if ($fromDate !== '' && $toDate !== '') {
         </h1>
 
         <p>
-            Analyze bookings, customers, room popularity,
+            Analyze reservations, customers, room popularity,
             reservation status and hotel revenue.
         </p>
 
@@ -1496,12 +1511,12 @@ if ($fromDate !== '' && $toDate !== '') {
 
                 <strong>How filtering works:</strong>
 
-                Booking reports use the reservation
+                Reservation reports use the reservation
                 creation date.
 
                 Revenue reports use the payment date.
 
-                The Status filter affects booking and revenue
+                The Status filter affects reservation and revenue
                 results.
 
             </div>
@@ -1541,17 +1556,17 @@ if ($fromDate !== '' && $toDate !== '') {
         <article class="report-card">
 
             <div class="label">
-                Bookings — <?= e($periodLabel) ?>
+                Reservations — <?= e($periodLabel) ?>
             </div>
 
             <div class="value">
                 <?= number_format(
-                    $selectedBookings
+                    $selectedReservations
                 ) ?>
             </div>
 
             <div class="description">
-                Confirmed / approved bookings
+                Confirmed / approved reservations
                 matching the selected filters.
             </div>
 
@@ -1579,17 +1594,17 @@ if ($fromDate !== '' && $toDate !== '') {
         <article class="report-card">
 
             <div class="label">
-                Today's Bookings
+                Today's Reservations
             </div>
 
             <div class="value">
                 <?= number_format(
-                    $todayBookings
+                    $todayReservations
                 ) ?>
             </div>
 
             <div class="description">
-                Confirmed / approved bookings created today.
+                Confirmed / approved reservations created today.
             </div>
 
         </article>
@@ -1624,7 +1639,7 @@ if ($fromDate !== '' && $toDate !== '') {
         <section class="report-section">
 
             <h2>
-                Customer Booking Frequency
+                Customer Reservation Frequency
             </h2>
 
             <div class="report-table-wrapper">
@@ -1644,7 +1659,7 @@ if ($fromDate !== '' && $toDate !== '') {
                             </th>
 
                             <th>
-                                Bookings
+                                Reservations
                             </th>
 
                         </tr>
@@ -1661,7 +1676,7 @@ if ($fromDate !== '' && $toDate !== '') {
                                 colspan="3"
                                 class="empty"
                             >
-                                No booking data found
+                                No reservation data found
                                 for the selected filters.
                             </td>
 
@@ -1690,7 +1705,7 @@ if ($fromDate !== '' && $toDate !== '') {
                                     <span class="badge">
 
                                         <?= number_format(
-                                            (int) $customer['booking_count']
+                                            (int) $customer['reservation_count']
                                         ) ?>
 
                                     </span>
@@ -1733,7 +1748,7 @@ if ($fromDate !== '' && $toDate !== '') {
                             </th>
 
                             <th>
-                                Bookings
+                                Reservations
                             </th>
 
                         </tr>
@@ -1750,7 +1765,7 @@ if ($fromDate !== '' && $toDate !== '') {
                                 colspan="2"
                                 class="empty"
                             >
-                                No room booking data found
+                                No room reservation data found
                                 for the selected filters.
                             </td>
 
@@ -1773,7 +1788,7 @@ if ($fromDate !== '' && $toDate !== '') {
                                     <span class="badge">
 
                                         <?= number_format(
-                                            (int) $room['booking_count']
+                                            (int) $room['reservation_count']
                                         ) ?>
 
                                     </span>
@@ -1822,7 +1837,7 @@ if ($fromDate !== '' && $toDate !== '') {
                         </th>
 
                         <th>
-                            Total Bookings
+                            Total Reservations
                         </th>
 
                     </tr>
@@ -1839,7 +1854,7 @@ if ($fromDate !== '' && $toDate !== '') {
                             colspan="3"
                             class="empty"
                         >
-                            No room booking data found
+                            No room reservation data found
                             for the selected filters.
                         </td>
 
@@ -1868,7 +1883,7 @@ if ($fromDate !== '' && $toDate !== '') {
                                 <span class="badge">
 
                                     <?= number_format(
-                                        (int) $room['booking_count']
+                                        (int) $room['reservation_count']
                                     ) ?>
 
                                 </span>

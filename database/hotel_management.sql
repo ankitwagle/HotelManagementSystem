@@ -18,33 +18,32 @@ SET time_zone = "+00:00";
 /*!40101 SET NAMES utf8mb4 */;
 
 --
--- Database: `hotel_management`
+-- Database: `hotel_management_new`
 --
 
 -- --------------------------------------------------------
 
 --
--- Table structure for table `bookings`
+-- Table structure for table `feedback`
 --
 
-DROP TABLE IF EXISTS `bookings`;
-CREATE TABLE IF NOT EXISTS `bookings` (
+DROP TABLE IF EXISTS `feedback`;
+CREATE TABLE IF NOT EXISTS `feedback` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `booking_reference` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` int NOT NULL,
+  `reservation_id` int NOT NULL,
   `room_id` int NOT NULL,
-  `check_in` date NOT NULL,
-  `check_out` date NOT NULL,
-  `guests` int NOT NULL DEFAULT '1',
-  `special_requests` text COLLATE utf8mb4_unicode_ci,
-  `total_amount` decimal(10,2) NOT NULL,
-  `status` enum('pending','confirmed','cancelled','completed') COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
+  `rating` tinyint UNSIGNED NOT NULL,
+  `title` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `comment` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` enum('pending','approved','rejected') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `booking_reference` (`booking_reference`),
-  KEY `user_id` (`user_id`),
-  KEY `room_id` (`room_id`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY `one_review_per_reservation` (`reservation_id`),
+  KEY `feedback_user_id` (`user_id`),
+  KEY `feedback_room_id` (`room_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -113,7 +112,7 @@ DROP TABLE IF EXISTS `otps`;
 CREATE TABLE IF NOT EXISTS `otps` (
   `id` int NOT NULL AUTO_INCREMENT,
   `user_id` int NOT NULL,
-  `reservation_id` int NOT NULL,
+  `reservation_id` int NULL,
   `otp_code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `expires_at` datetime NOT NULL,
   `is_used` tinyint(1) NOT NULL DEFAULT '0',
@@ -155,22 +154,26 @@ INSERT INTO `otps` (`id`, `user_id`, `reservation_id`, `otp_code`, `expires_at`,
 DROP TABLE IF EXISTS `payments`;
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `booking_id` int NOT NULL,
+  `reservation_id` int NOT NULL,
   `amount` decimal(10,2) NOT NULL,
   `payment_method` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `transaction_reference` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` enum('pending','paid','failed','refunded') COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
   `paid_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `service_charge` decimal(10,2) DEFAULT NULL,
+  `refund_amount` decimal(10,2) DEFAULT NULL,
+  `refund_reference` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `refunded_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `booking_id` (`booking_id`)
+  KEY `reservation_id` (`reservation_id`)
 ) ENGINE=MyISAM AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `payments`
 --
 
-INSERT INTO `payments` (`id`, `booking_id`, `amount`, `payment_method`, `transaction_reference`, `status`, `paid_at`, `created_at`) VALUES
+INSERT INTO `payments` (`id`, `reservation_id`, `amount`, `payment_method`, `transaction_reference`, `status`, `paid_at`, `created_at`) VALUES
 (10, 6, 450.00, 'Direct Payment', 'LUXE-20260909033733-46DB33', 'paid', '2026-09-09 03:37:33', '2026-09-09 03:37:33'),
 (11, 7, 185.00, 'Direct Payment', 'LUXE-20260910054941-A80F91', 'paid', '2026-09-10 05:49:41', '2026-09-10 05:49:41'),
 (12, 8, 850.00, 'Direct Payment', 'LUXE-20260910055620-A79079', 'paid', '2026-09-10 05:56:20', '2026-09-10 05:56:20'),
@@ -198,6 +201,13 @@ CREATE TABLE IF NOT EXISTS `reservations` (
   `special_requests` text COLLATE utf8mb4_unicode_ci,
   `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `hold_expires_at` datetime DEFAULT NULL,
+  `payment_deadline_at` datetime DEFAULT NULL,
+  `confirmed_at` datetime DEFAULT NULL,
+  `cancellation_reason` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancellation_remark` text COLLATE utf8mb4_unicode_ci,
+  `cancellation_requested_at` datetime DEFAULT NULL,
+  `cancellation_approved_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=MyISAM AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -275,8 +285,9 @@ CREATE TABLE IF NOT EXISTS `users` (
   `email` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
   `phone` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `address` text COLLATE utf8mb4_unicode_ci,
+  `gender` enum('Male','Female','Other','Prefer not to say') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `password` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `role` enum('admin','guest') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `role` enum('ceo','admin','guest') COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),

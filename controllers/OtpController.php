@@ -102,7 +102,7 @@ class OtpController
         $_SESSION['password_reset_otp_hash'] =
             password_hash($otpCode, PASSWORD_DEFAULT);
         $_SESSION['password_reset_user_id'] = $userId;
-        $_SESSION['password_reset_expires'] = time() + 30;
+        $_SESSION['password_reset_expires'] = time() + 60;
         $_SESSION['password_reset_attempts'] = 0;
 
         $safeName = htmlspecialchars(
@@ -131,7 +131,7 @@ class OtpController
                 '>
                     {$otpCode}
                 </div>
-                <p>This OTP expires in <strong>30 seconds</strong>.</p>
+                <p>This OTP expires in <strong>60 seconds</strong>.</p>
                 <p>You have a maximum of <strong>5 verification attempts</strong>.</p>
                 <p>Do not share this code with anyone.</p>
                 <br>
@@ -190,7 +190,7 @@ class OtpController
             $_SESSION['login_otp_hash'] =
                 password_hash($otpCode, PASSWORD_DEFAULT);
             $_SESSION['login_otp_user_id'] = $userId;
-            $_SESSION['login_otp_expires'] = time() + 30;
+            $_SESSION['login_otp_expires'] = time() + 60;
             $_SESSION['login_otp_attempts'] = 0;
         } else {
             /*
@@ -249,7 +249,7 @@ class OtpController
 
                 <p>
                     This OTP expires in
-                    <strong>30 seconds</strong>.
+                    <strong>60 seconds</strong>.
                 </p>
 
                 <p>

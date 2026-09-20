@@ -14,61 +14,38 @@ class MailService
         string $body
     ): bool {
 
+        $mailConfig = require __DIR__ . '/../config/mail.php';
+
         $mail = new PHPMailer(true);
 
         try {
-
             $mail->isSMTP();
 
-            $mail->Host = 'smtp.gmail.com';
-
-            $mail->SMTPAuth = true;
-
-            /*
-             * PUT YOUR GMAIL ADDRESS HERE
-             */
-            $mail->Username = 'ankitwagle5@gmail.com';
-
-            /*
-             * PUT THE 16-DIGIT GOOGLE APP PASSWORD HERE
-             */
-            $mail->Password = 'lwoqudpbbevvyclg';
-
-            $mail->SMTPSecure =
-                PHPMailer::ENCRYPTION_STARTTLS;
-
-            $mail->Port = 587;
+            $mail->Host       = $mailConfig['host'];
+            $mail->SMTPAuth   = true;
+            $mail->Username   = $mailConfig['username'];
+            $mail->Password   = $mailConfig['password'];
+            $mail->SMTPSecure = $mailConfig['encryption'];
+            $mail->Port       = $mailConfig['port'];
 
             $mail->setFrom(
-                'ankitwagle5@gmail.com',
-                'LuxeStay'
+                $mailConfig['from_email'],
+                $mailConfig['from_name']
             );
 
-            $mail->addAddress(
-                $email,
-                $name
-            );
+            $mail->addAddress($email, $name);
 
             $mail->isHTML(true);
-
             $mail->Subject = $subject;
-
-            $mail->Body = $body;
-
-            $mail->AltBody =
-                strip_tags($body);
+            $mail->Body    = $body;
+            $mail->AltBody = strip_tags($body);
 
             $mail->send();
 
             return true;
 
         } catch (Exception $e) {
-
-            error_log(
-                'Mail Error: ' .
-                $mail->ErrorInfo
-            );
-
+            error_log('Mail Error: ' . $mail->ErrorInfo);
             return false;
         }
     }

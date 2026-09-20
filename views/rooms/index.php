@@ -1,8 +1,33 @@
 <?php
 
 require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/../../config/database.php';
 
-requireLogin();
+$db = Database::connect();
+$roomTypes = $db->query("
+    SELECT
+        room_type,
+        MIN(price) AS price,
+        MAX(capacity) AS capacity,
+        MAX(description) AS description,
+        MAX(image) AS image,
+        GROUP_CONCAT(room_number ORDER BY room_number SEPARATOR ', ') AS room_numbers,
+        COUNT(*) AS room_count,
+        SUM(status = 'available') AS available_count
+    FROM rooms
+    WHERE status <> 'inactive'
+    GROUP BY room_type
+    ORDER BY room_type
+")->fetchAll(PDO::FETCH_ASSOC);
+$approvedReviewsStmt = $db->prepare("
+    SELECT f.rating, f.title, f.comment, rm.room_number
+    FROM feedback f
+    INNER JOIN rooms rm ON rm.id = f.room_id
+    WHERE f.status = 'approved'
+      AND rm.room_type = ?
+    ORDER BY f.created_at DESC
+    LIMIT 3
+");
 
 ?>
 
@@ -49,41 +74,22 @@ requireLogin();
 
 
     <nav>
+        <a href="/index.php">Home</a>
+        <a class="active" href="/views/rooms/index.php">Rooms</a>
 
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a
-            class="active"
-            href="/views/rooms/index.php"
-        >
-            Rooms
-        </a>
-
-        <a href="/views/bookings/index.php">
-            My Reservations
-        </a>
-
-        <a href="/views/payments/index.php">
-            Payments
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a
-            class="nav-cta"
-            href="/logout.php"
-        >
-            Logout
-        </a>
-
+        <?php if (isAdmin()): ?>
+            <a href="/views/admin/index.php">Dashboard</a>
+            <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php elseif (isLoggedIn() && (($_SESSION['user']['role'] ?? '') === 'guest')): ?>
+            <a href="/views/reservations/index.php">My Reservations</a>
+            <a href="/views/payments/index.php">Payments</a>
+            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+            <a href="/views/feedback/index.php">Reviews</a>
+            <a href="/views/customers/profile.php">Profile</a>
+            <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php else: ?>
+            <a class="nav-cta" href="/login.php">Login</a>
+        <?php endif; ?>
     </nav>
 
 </header>
@@ -107,8 +113,7 @@ requireLogin();
             </h1>
 
             <p>
-                Welcome,
-                <?= htmlspecialchars($_SESSION['user']['name']) ?>.
+                <?= isLoggedIn() ? 'Welcome, ' . htmlspecialchars($_SESSION['user']['name']) . '.' : 'Welcome to LuxeStay.' ?>
                 Discover a stay designed around comfort,
                 calm, and convenience.
             </p>
@@ -146,191 +151,70 @@ requireLogin();
 
 
         <div class="cards room-list-grid">
-
-
-            <!-- STANDARD ROOM -->
-
-            <article class="room-card room-standard">
-
-                <div class="room-image">
-
-                    <span class="room-tag">
-                        COMFORT
-                    </span>
-
-                </div>
-
-
-                <div class="room-card-body">
-
-                    <div class="room-card-top">
-
-                        <h2>
-                            Standard Room
-                        </h2>
-
-                        <span class="room-price">
-                            $150
-                            <small>/ night</small>
-                        </span>
-
+            <?php foreach ($roomTypes as $room): ?>
+                <?php
+                $image = trim((string) ($room['image'] ?? ''));
+                $roomType = (string) $room['room_type'];
+                $roomTypeKey = strtolower($roomType);
+                $fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200&auto=format&fit=crop&q=80';
+                if (str_contains($roomTypeKey, 'presidential')) {
+                    $fallbackImage = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&auto=format&fit=crop&q=80';
+                } elseif (str_contains($roomTypeKey, 'executive')) {
+                    $fallbackImage = 'https://images.unsplash.com/photo-1578898886225-c7c894047899?w=1200&auto=format&fit=crop&q=80';
+                } elseif (str_contains($roomTypeKey, 'deluxe')) {
+                    $fallbackImage = 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1200&auto=format&fit=crop&q=80';
+                } elseif (str_contains($roomTypeKey, 'standard')) {
+                    $fallbackImage = 'https://images.pexels.com/photos/90317/pexels-photo-90317.jpeg?auto=compress&cs=tinysrgb&w=1260';
+                }
+                $imageUrl = $image !== ''
+                    ? (preg_match('#^https?://#i', $image) ? $image : '/' . ltrim($image, '/'))
+                    : $fallbackImage;
+                $approvedReviewsStmt->execute([$roomType]);
+                $roomReviews = $approvedReviewsStmt->fetchAll(PDO::FETCH_ASSOC);
+                ?>
+                <article class="room-card" id="room-type-<?= htmlspecialchars(urlencode($roomType), ENT_QUOTES) ?>">
+                    <div class="room-image">
+                        <img
+                            src="<?= htmlspecialchars($imageUrl, ENT_QUOTES) ?>"
+                            alt="<?= htmlspecialchars($roomType) ?>"
+                            onerror="this.onerror=null;this.src='<?= htmlspecialchars($fallbackImage, ENT_QUOTES) ?>';"
+                            style="width: 100%; height: 100%; object-fit: cover; display: block;"
+                        >
+                        <span class="room-tag"><?= (int) $room['available_count'] > 0 ? 'AVAILABLE' : 'FULL' ?></span>
                     </div>
-
-
-                    <p>
-                        Comfortable accommodation with
-                        everything you need for a relaxing stay.
-                    </p>
-
-
-                    <div class="room-meta">
-
-                        <span>
-                            ♙ 2 guests
-                        </span>
-
-                        <span>
-                            ◷ Flexible stay
-                        </span>
-
+                    <div class="room-card-body">
+                        <div class="room-card-top">
+                            <h2><?= htmlspecialchars($room['room_type']) ?></h2>
+                            <span class="room-price">$<?= htmlspecialchars(number_format((float) $room['price'], 2)) ?><small>/ night</small></span>
+                        </div>
+                        <p><?= htmlspecialchars($room['description'] ?: 'Comfortable accommodation for a memorable stay.') ?></p>
+                        <div class="room-meta">
+                            <span>Rooms: <?= htmlspecialchars($room['room_numbers']) ?></span>
+                            <span>♙ <?= (int) $room['capacity'] ?> guests</span>
+                            <span><?= (int) $room['available_count'] ?> of <?= (int) $room['room_count'] ?> available</span>
+                        </div>
+                        <?php if ((int) $room['available_count'] > 0): ?>
+                            <a class="room-action" href="/reservation.php?room_type=<?= urlencode($room['room_type']) ?>">Reserve This Room Type <span>→</span></a>
+                        <?php else: ?>
+                            <span class="room-action" aria-disabled="true">Currently unavailable</span>
+                        <?php endif; ?>
+                        <div class="public-room-reviews" id="guest-reviews">
+                            <strong>Guest reviews</strong>
+                            <?php if ($roomReviews): ?>
+                                <?php foreach ($roomReviews as $review): ?>
+                                    <blockquote>
+                                        <span class="rating-stars"><?= str_repeat('★', (int) $review['rating']) ?><span><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span></span>
+                                        <?= htmlspecialchars($review['comment']) ?>
+                                        <small>Room <?= htmlspecialchars($review['room_number']) ?></small>
+                                    </blockquote>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <p class="review-empty">No approved reviews yet.</p>
+                            <?php endif; ?>
+                        </div>
                     </div>
-
-
-                    <a
-                        class="room-action"
-                        href="/reservation.php?room_id=1"
-                    >
-                        Reserve Room
-                        <span>→</span>
-                    </a>
-
-                </div>
-
-            </article>
-
-
-            <!-- DELUXE ROOM -->
-
-            <article class="room-card room-deluxe">
-
-                <div class="room-image">
-
-                    <span class="room-tag">
-                        SIGNATURE
-                    </span>
-
-                </div>
-
-
-                <div class="room-card-body">
-
-                    <div class="room-card-top">
-
-                        <h2>
-                            Deluxe Room
-                        </h2>
-
-                        <span class="room-price">
-                            $285
-                            <small>/ night</small>
-                        </span>
-
-                    </div>
-
-
-                    <p>
-                        Elevated comfort with premium amenities
-                        and beautiful views.
-                    </p>
-
-
-                    <div class="room-meta">
-
-                        <span>
-                            ♙ 3 guests
-                        </span>
-
-                        <span>
-                            ◷ Flexible stay
-                        </span>
-
-                    </div>
-
-
-                    <a
-                        class="room-action"
-                        href="/reservation.php?room_id=2"
-                    >
-                        Reserve Room
-                        <span>→</span>
-                    </a>
-
-                </div>
-
-            </article>
-
-
-            <!-- EXECUTIVE SUITE -->
-
-            <article class="room-card room-suite">
-
-                <div class="room-image">
-
-                    <span class="room-tag">
-                        LUXURY
-                    </span>
-
-                </div>
-
-
-                <div class="room-card-body">
-
-                    <div class="room-card-top">
-
-                        <h2>
-                            Executive Suite
-                        </h2>
-
-                        <span class="room-price">
-                            $450
-                            <small>/ night</small>
-                        </span>
-
-                    </div>
-
-
-                    <p>
-                        Spacious luxury with refined facilities
-                        and exceptional service.
-                    </p>
-
-
-                    <div class="room-meta">
-
-                        <span>
-                            ♙ 4 guests
-                        </span>
-
-                        <span>
-                            ◷ Premium stay
-                        </span>
-
-                    </div>
-
-
-                    <a
-                        class="room-action"
-                        href="/reservation.php?room_id=3"
-                    >
-                        Reserve Room
-                        <span>→</span>
-                    </a>
-
-                </div>
-
-            </article>
-
-
+                </article>
+            <?php endforeach; ?>
         </div>
 
     </section>
@@ -375,7 +259,7 @@ requireLogin();
         </p>
 
         <p>
-            <a href="/views/bookings/index.php">
+            <a href="/views/reservations/index.php">
                 My Reservations
             </a>
         </p>

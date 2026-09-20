@@ -81,7 +81,8 @@ class AuthController
         string $email,
         string $phone,
         string $address,
-        string $password
+        string $password,
+        ?string $gender = null
     ): array {
 
         if ($this->userModel->findByEmail($email)) {
@@ -97,7 +98,8 @@ class AuthController
             $email,
             $phone,
             $address,
-            $password
+            $password,
+            $gender
         );
 
         $user = $this->userModel->findById($id);

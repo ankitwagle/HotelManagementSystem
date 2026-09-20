@@ -247,6 +247,17 @@ php
                 required
             ><?= htmlspecialchars($_POST['address'] ?? '') ?></textarea>
 
+            <label for="gender">Gender (optional)</label>
+            <select id="gender" name="gender">
+                <option value="">Prefer not to say</option>
+                <?php foreach (['Male', 'Female', 'Other', 'Prefer not to say'] as $genderOption): ?>
+                    <option value="<?= htmlspecialchars($genderOption) ?>"
+                        <?= ($_POST['gender'] ?? '') === $genderOption ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($genderOption) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+
             <!-- PASSWORD -->
 
             <label for="password">
@@ -333,6 +344,23 @@ php
     </div>
 
 </div>
+
+<script>
+    const countryCode = document.getElementById('country_code');
+    const phoneInput = document.getElementById('phone');
+
+    function updatePhoneValidation() {
+        const isNepal = countryCode.value === '+977';
+        phoneInput.pattern = isNepal ? '9[78][0-9]{8}' : '[0-9]{7,15}';
+        phoneInput.maxLength = isNepal ? 10 : 15;
+        phoneInput.title = isNepal
+            ? 'Enter exactly 10 digits beginning with 97 or 98.'
+            : 'Enter 7 to 15 digits. Do not include the country code.';
+    }
+
+    countryCode.addEventListener('change', updatePhoneValidation);
+    updatePhoneValidation();
+</script>
 
 </body>
 

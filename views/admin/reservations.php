@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-requireAdmin();
+requireOperationalAdmin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -354,68 +354,7 @@ unset($_SESSION['reservation_message']);
 
 <body class="admin-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/admin/index.php">
-            Dashboard
-        </a>
-
-        <a href="/views/admin/reservations.php">
-            Reservations
-        </a>
-
-        <a href="/views/admin/customers.php">
-            Guests
-        </a>
-
-        <a href="/views/admin/rooms.php">
-            Rooms
-        </a>
-
-        <a href="/views/admin/payments.php">
-            Payments
-        </a>
-
-        <a href="/views/admin/reports.php">
-            Reports
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a class="nav-cta" href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
-
-</header>
+<?php require_once __DIR__ . '/../partials/site-header.php'; ?>
 
 <main class="reservation-page">
 

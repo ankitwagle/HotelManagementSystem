@@ -12,7 +12,11 @@ require_once __DIR__ . '/controllers/OtpController.php';
 
 if (isLoggedIn()) {
 
-    if (($_SESSION['user']['role'] ?? '') === 'admin') {
+    if (in_array(
+        ($_SESSION['user']['role'] ?? ''),
+        ['admin', 'ceo'],
+        true
+    )) {
         header('Location: /index.php');
         exit;
     }

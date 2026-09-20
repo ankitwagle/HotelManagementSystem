@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/stripe.php';
 require_once __DIR__ . '/../models/Payment.php';
+require_once __DIR__ . '/../models/Reservation.php';
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
@@ -48,6 +49,8 @@ class PaymentController
         int $userId
     ): array {
 
+        (new Reservation())->expireStaleReservations();
+
         if ($reservationId <= 0) {
             return [
                 'success' => false,
@@ -72,7 +75,7 @@ class PaymentController
             return [
                 'success' => false,
                 'message' =>
-                    'This reservation is not available for payment.'
+                    'This reservation is no longer available for payment. The 10-minute payment deadline may have expired, or the reservation may no longer be confirmed.'
             ];
         }
 
@@ -311,7 +314,7 @@ class PaymentController
 
                         'success_url' =>
                             BASE_URL .
-                            '/views/payments/stripe-success.php' .
+                            '/views/payments/success.php' .
                             '?session_id={CHECKOUT_SESSION_ID}',
 
 

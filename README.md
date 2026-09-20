@@ -1,20 +1,21 @@
 # Hotel Management System (HMS)
 
-A full-stack hotel management web application built with PHP and MySQL. It lets guests book rooms online and gives admins tools to verify bookings and manage payments.
+A full-stack hotel management web application built with PHP and MySQL. It lets guests create reservations online and gives admins tools to approve reservations, manage reservation payments, and process Stripe payments.
 
 > 🚧 **Status:** In progress — payment gateway integration is the last major piece being completed.
 
 ## Features
 
-- 🏨 **Room Booking** — Users can browse and book available rooms
-- ✅ **Admin Verification** — Admin panel to review and verify bookings
-- 💳 **Payments** — Booking payments handled through the system *(gateway integration in progress)*
-- 🗄️ **Database-backed** — All bookings, users, and room data persisted in MySQL
+- 🏨 **Room Reservations** — Users can browse and reserve available rooms
+- ✅ **Admin Reservation Approval** — Admin panel to review and approve reservations
+- 💳 **Payments** — Reservation payments handled through the system *(gateway integration in progress)*
+- 🗄️ **Database-backed** — All reservations, users, and room data persisted in MySQL
 
 ## Tech Stack
 
 - **Frontend/Backend:** PHP (full stack)
 - **Database:** MySQL (managed via phpMyAdmin)
+- **Lifecycle:** Reservation approval, Stripe payment, cancellation, and refund support
 - **Environment:** Localhost / Wampp
 
 ## Getting Started
@@ -30,7 +31,8 @@ A full-stack hotel management web application built with PHP and MySQL. It lets 
 
 ## Roadmap
 
-- [ ] Complete payment gateway integration
+- [x] Stripe payment integration
+- [x] Reservation cancellation and refund workflow
 
 ---
 Built by [Ankit Wagle](https://github.com/ankitwagle)

@@ -8,7 +8,14 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['user']) || ($_SESSION['user']['role'] ?? '') !== 'admin') {
+if (
+    !isset($_SESSION['user'])
+    || !in_array(
+        ($_SESSION['user']['role'] ?? ''),
+        ['admin', 'ceo'],
+        true
+    )
+) {
     http_response_code(403);
     exit('Access denied.');
 }
@@ -35,8 +42,8 @@ foreach ($rooms as &$room) {
 
     $reservations = $reservationModel->getRoomReservations((int)$room['id']);
 
-    $currentBooking = null;
-    $nextBooking = null;
+    $currentReservation = null;
+    $nextReservation = null;
 
     foreach ($reservations as $reservation) {
 
@@ -45,7 +52,7 @@ foreach ($rooms as &$room) {
             && $reservation['check_in'] <= $today
             && $reservation['check_out'] > $today
         ) {
-            $currentBooking = $reservation;
+            $currentReservation = $reservation;
             break;
         }
 
@@ -53,38 +60,38 @@ foreach ($rooms as &$room) {
             in_array($reservation['status'], ['pending', 'confirmed'], true)
             && $reservation['check_in'] > $today
         ) {
-            $nextBooking = $reservation;
+            $nextReservation = $reservation;
             break;
         }
     }
 
-    if ($currentBooking) {
+    if ($currentReservation) {
 
-        $room['dynamic_status'] = 'Booked';
+        $room['dynamic_status'] = 'Reserved';
         $room['status_class'] = 'booked';
 
-        $room['guest_name'] = $currentBooking['customer_name'] ?? 'Unknown';
-        $room['guest_email'] = $currentBooking['customer_email'] ?? '-';
+        $room['guest_name'] = $currentReservation['customer_name'] ?? 'Unknown';
+        $room['guest_email'] = $currentReservation['customer_email'] ?? '-';
 
-        $room['check_in'] = $currentBooking['check_in'];
-        $room['check_out'] = $currentBooking['check_out'];
+        $room['check_in'] = $currentReservation['check_in'];
+        $room['check_out'] = $currentReservation['check_out'];
 
         $room['availability_info'] =
-            'Booked until ' . date('M d, Y', strtotime($currentBooking['check_out']));
+            'Reserved until ' . date('M d, Y', strtotime($currentReservation['check_out']));
 
-    } elseif ($nextBooking) {
+    } elseif ($nextReservation) {
 
-        $room['dynamic_status'] = 'Booked Soon';
+        $room['dynamic_status'] = 'Reserved Soon';
         $room['status_class'] = 'booked-soon';
 
-        $room['guest_name'] = $nextBooking['customer_name'] ?? 'Unknown';
-        $room['guest_email'] = $nextBooking['customer_email'] ?? '-';
+        $room['guest_name'] = $nextReservation['customer_name'] ?? 'Unknown';
+        $room['guest_email'] = $nextReservation['customer_email'] ?? '-';
 
-        $room['check_in'] = $nextBooking['check_in'];
-        $room['check_out'] = $nextBooking['check_out'];
+        $room['check_in'] = $nextReservation['check_in'];
+        $room['check_out'] = $nextReservation['check_out'];
 
         $room['availability_info'] =
-            'Available until ' . date('M d, Y', strtotime($nextBooking['check_in']));
+            'Available until ' . date('M d, Y', strtotime($nextReservation['check_in']));
 
     } else {
 
@@ -96,7 +103,7 @@ foreach ($rooms as &$room) {
         $room['check_in'] = '-';
         $room['check_out'] = '-';
 
-        $room['availability_info'] = 'No upcoming booking';
+        $room['availability_info'] = 'No upcoming reservation';
     }
 }
 
@@ -286,7 +293,14 @@ unset($room);
     </div>
 
     <nav>
-
+        <?php if (isCEO()): ?>
+        <a href="/index.php">Home</a><a href="/views/admin/index.php">Dashboard</a>
+        <a href="/views/admin/customers.php">Guests</a><a href="/views/admin/rooms.php">Rooms</a>
+        <a href="/views/admin/reports.php">Reports</a><a href="/views/admin/administrators.php">Administrators</a>
+        <a href="/views/notifications/index.php">Notifications</a><a href="/views/admin/feedback.php">Reviews</a>
+        <a href="/views/customers/profile.php">Profile</a>
+        <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php else: ?>
         <a href="/index.php">
             Home
         </a>
@@ -295,9 +309,10 @@ unset($room);
             Dashboard
         </a>
 
-        <a href="/views/admin/reservations.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/reservations.php">
             Reservations
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/customers.php">
             Guests
@@ -307,13 +322,20 @@ unset($room);
             Rooms
         </a>
 
-        <a href="/views/admin/payments.php">
+        <?php if (isOperationalAdmin()): ?><a href="/views/admin/payments.php">
             Payments
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/reports.php">
             Reports
         </a>
+
+        <a href="/views/admin/feedback.php">
+            Reviews
+        </a>
+
+        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
 
         <a href="/views/notifications/index.php">
             Notifications
@@ -326,7 +348,7 @@ unset($room);
         <a class="nav-cta" href="/logout.php">
             Logout
         </a>
-
+        <?php endif; ?>
     </nav>
 
 </header>
@@ -343,8 +365,10 @@ unset($room);
     </h1>
 
     <p>
-        View room availability, upcoming bookings, and current guests.
+        View room availability, upcoming reservations, and current guests.
     </p>
+
+    <?php if (isOperationalAdmin()): ?><p><a href="/views/admin/room-management.php">Add or Edit Rooms →</a></p><?php endif; ?>
 
 
     <?php
@@ -359,11 +383,11 @@ unset($room);
             $availableCount++;
         }
 
-        if ($room['dynamic_status'] === 'Booked') {
+        if ($room['dynamic_status'] === 'Reserved') {
             $bookedCount++;
         }
 
-        if ($room['dynamic_status'] === 'Booked Soon') {
+        if ($room['dynamic_status'] === 'Reserved Soon') {
             $bookedSoonCount++;
         }
     }
@@ -389,7 +413,7 @@ unset($room);
         <div class="summary-card">
 
             <h3>
-                Currently Booked
+                Currently Reserved
             </h3>
 
             <div class="summary-number">
@@ -402,7 +426,7 @@ unset($room);
         <div class="summary-card">
 
             <h3>
-                Booked Soon
+                Reserved Soon
             </h3>
 
             <div class="summary-number">

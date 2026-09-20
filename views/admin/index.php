@@ -18,7 +18,7 @@ if (!isset($_SESSION['user'])) {
     exit;
 }
 
-if (($_SESSION['user']['role'] ?? '') !== 'admin') {
+if (!in_array(($_SESSION['user']['role'] ?? ''), ['admin', 'ceo'], true)) {
     http_response_code(403);
     exit('Access denied. Admin access required.');
 }
@@ -30,6 +30,146 @@ if (($_SESSION['user']['role'] ?? '') !== 'admin') {
 */
 
 $db = Database::connect();
+$isCeoDashboard = isCEO();
+$ceoRefundedAmount = 0.0;
+$ceoPendingReviews = 0;
+$ceoApprovedReviews = 0;
+$ceoRejectedReviews = 0;
+$ceoAverageRating = 0.0;
+$ceoAdministratorCount = 0;
+$ceoOccupancyRatio = 0.0;
+$ceoTrendLabels = [];
+$ceoTrendReservations = [];
+$ceoRevenueLabels = [];
+$ceoPaidRevenue = [];
+$ceoRefundedRevenue = [];
+$ceoRoomLabels = ['Available', 'Reserved', 'Occupied'];
+$ceoRoomValues = [0, 0, 0];
+$ceoStatusLabels = [];
+$ceoStatusValues = [];
+$ceoRatingLabels = [];
+$ceoRatingValues = [];
+
+if ($isCeoDashboard) {
+    $ceoRefundedAmount = (float) $db->query("
+        SELECT COALESCE(SUM(refund_amount), 0)
+        FROM payments
+        WHERE LOWER(status) = 'refunded'
+    ")->fetchColumn();
+    $reviewMetrics = $db->query("
+        SELECT
+            COALESCE(SUM(status = 'pending'), 0) AS pending_reviews,
+            COALESCE(SUM(status = 'approved'), 0) AS approved_reviews,
+            COALESCE(SUM(status = 'rejected'), 0) AS rejected_reviews,
+            COALESCE(AVG(rating), 0) AS average_rating
+        FROM feedback
+    ")->fetch(PDO::FETCH_ASSOC);
+    $ceoPendingReviews = (int) ($reviewMetrics['pending_reviews'] ?? 0);
+    $ceoApprovedReviews = (int) ($reviewMetrics['approved_reviews'] ?? 0);
+    $ceoRejectedReviews = (int) ($reviewMetrics['rejected_reviews'] ?? 0);
+    $ceoAverageRating = (float) ($reviewMetrics['average_rating'] ?? 0);
+    $ceoAdministratorCount = (int) $db->query("
+        SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL
+    ")->fetchColumn();
+    $ceoRoomTotals = $db->query("
+        SELECT COUNT(*) AS total_rooms,
+               COALESCE(SUM(status = 'available'), 0) AS available_rooms
+        FROM rooms
+    ")->fetch(PDO::FETCH_ASSOC);
+    $ceoOccupiedRooms = (int) $db->query("
+        SELECT COUNT(DISTINCT room_id)
+        FROM reservations
+        WHERE check_in <= CURDATE()
+          AND check_out > CURDATE()
+          AND LOWER(status) IN ('confirmed', 'approved')
+    ")->fetchColumn();
+    $ceoOccupancyRatio = (int) ($ceoRoomTotals['total_rooms'] ?? 0) > 0
+        ? ($ceoOccupiedRooms / (int) $ceoRoomTotals['total_rooms']) * 100
+        : 0;
+
+    $ceoRoomValues = [
+        (int) ($ceoRoomTotals['available_rooms'] ?? 0),
+        (int) $db->query("
+            SELECT COUNT(DISTINCT room_id)
+            FROM reservations
+            WHERE check_out > CURDATE()
+              AND LOWER(status) IN ('pending', 'approved', 'confirmed')
+        ")->fetchColumn(),
+        $ceoOccupiedRooms
+    ];
+
+    try {
+        $trendRows = $db->query("
+            SELECT DATE(created_at) AS activity_date, COUNT(*) AS total
+            FROM reservations
+            WHERE DATE(created_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+            GROUP BY DATE(created_at)
+            ORDER BY activity_date ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        $trendByDate = [];
+        foreach ($trendRows as $row) {
+            $trendByDate[$row['activity_date']] = (int) $row['total'];
+        }
+        for ($i = 6; $i >= 0; $i--) {
+            $date = date('Y-m-d', strtotime("-{$i} days"));
+            $ceoTrendLabels[] = date('M j', strtotime($date));
+            $ceoTrendReservations[] = $trendByDate[$date] ?? 0;
+        }
+
+        $revenueRows = $db->query("
+            SELECT DATE(paid_at) AS activity_date,
+                   COALESCE(SUM(CASE WHEN LOWER(status) = 'paid' THEN amount ELSE 0 END), 0) AS paid_total,
+                   COALESCE(SUM(CASE WHEN LOWER(status) = 'refunded' THEN refund_amount ELSE 0 END), 0) AS refunded_total
+            FROM payments
+            WHERE paid_at IS NOT NULL
+              AND DATE(paid_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+            GROUP BY DATE(paid_at)
+            ORDER BY activity_date ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        $revenueByDate = [];
+        foreach ($revenueRows as $row) {
+            $revenueByDate[$row['activity_date']] = $row;
+        }
+        for ($i = 6; $i >= 0; $i--) {
+            $date = date('Y-m-d', strtotime("-{$i} days"));
+            $ceoRevenueLabels[] = date('M j', strtotime($date));
+            $ceoPaidRevenue[] = (float) ($revenueByDate[$date]['paid_total'] ?? 0);
+            $ceoRefundedRevenue[] = (float) ($revenueByDate[$date]['refunded_total'] ?? 0);
+        }
+
+        $statusRows = $db->query("
+            SELECT LOWER(status) AS reservation_status, COUNT(*) AS total
+            FROM reservations
+            GROUP BY LOWER(status)
+            ORDER BY total DESC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($statusRows as $row) {
+            $ceoStatusLabels[] = ucwords(str_replace('_', ' ', $row['reservation_status']));
+            $ceoStatusValues[] = (int) $row['total'];
+        }
+
+        $ratingRows = $db->query("
+            SELECT rating, COUNT(*) AS total
+            FROM feedback
+            GROUP BY rating
+            ORDER BY rating ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($ratingRows as $row) {
+            $ceoRatingLabels[] = $row['rating'] . ' stars';
+            $ceoRatingValues[] = (int) $row['total'];
+        }
+    } catch (PDOException $e) {
+        $ceoTrendLabels = [];
+        $ceoTrendReservations = [];
+        $ceoRevenueLabels = [];
+        $ceoPaidRevenue = [];
+        $ceoRefundedRevenue = [];
+        $ceoStatusLabels = [];
+        $ceoStatusValues = [];
+        $ceoRatingLabels = [];
+        $ceoRatingValues = [];
+    }
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -59,6 +199,14 @@ $totalReservations = (int) $db
     ")
     ->fetchColumn();
 
+$cancelledReservations = (int) $db
+    ->query("
+        SELECT COUNT(*)
+        FROM reservations
+        WHERE LOWER(status) = 'cancelled'
+    ")
+    ->fetchColumn();
+
 $pendingReservations = (int) $db
     ->query("
         SELECT COUNT(*)
@@ -67,7 +215,7 @@ $pendingReservations = (int) $db
     ")
     ->fetchColumn();
 
-$todayBookings = (int) $db
+$todayReservations = (int) $db
     ->query("
         SELECT COUNT(*)
         FROM reservations
@@ -179,6 +327,23 @@ $occupiedRooms = (int) $db
         WHERE check_in <= CURDATE()
         AND check_out > CURDATE()
         AND LOWER(status) IN ('approved', 'confirmed')
+    ")
+    ->fetchColumn();
+
+$availableRooms = (int) $db
+    ->query("
+        SELECT COUNT(*)
+        FROM rooms
+        WHERE LOWER(status) = 'available'
+    ")
+    ->fetchColumn();
+
+$reservedRooms = (int) $db
+    ->query("
+        SELECT COUNT(DISTINCT room_id)
+        FROM reservations
+        WHERE check_out > CURDATE()
+          AND LOWER(status) IN ('pending', 'approved', 'confirmed')
     ")
     ->fetchColumn();
 
@@ -379,6 +544,7 @@ try {
     rel="stylesheet"
     href="/public/css/admin.css"
 >
+<link rel="stylesheet" href="/public/css/ceo-polish.css?v=1">
 
 <script
     src="https://cdn.jsdelivr.net/npm/chart.js"
@@ -693,7 +859,7 @@ try {
         color: #41464b;
     }
 
-    .booking-details {
+    .reservation-details {
         color: #64748b;
         font-size: 12px;
         line-height: 1.6;
@@ -817,7 +983,18 @@ try {
     </div>
 
     <nav>
-
+        <?php if ($isCeoDashboard): ?>
+        <a href="/index.php">Home</a>
+        <a href="/views/admin/index.php">Dashboard</a>
+        <a href="/views/admin/customers.php">Guests</a>
+        <a href="/views/admin/rooms.php">Rooms</a>
+        <a href="/views/admin/reports.php">Reports</a>
+        <a href="/views/admin/administrators.php">Administrators</a>
+        <a href="/views/notifications/index.php">Notifications</a>
+        <a href="/views/admin/feedback.php">Reviews</a>
+        <a href="/views/customers/profile.php">Profile</a>
+        <a class="nav-cta" href="/logout.php">Logout</a>
+        <?php else: ?>
         <a href="/index.php">
             Home
         </a>
@@ -826,9 +1003,10 @@ try {
             Dashboard
         </a>
 
-        <a href="/views/admin/reservations.php">
+        <?php if (!$isCeoDashboard): ?><a href="/views/admin/reservations.php">
             Reservations
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/customers.php">
             Guests
@@ -838,12 +1016,17 @@ try {
             Rooms
         </a>
 
-        <a href="/views/admin/payments.php">
+        <?php if (!$isCeoDashboard): ?><a href="/views/admin/payments.php">
             Payments
         </a>
+        <?php endif; ?>
 
         <a href="/views/admin/reports.php">
             Reports
+        </a>
+
+        <a href="/views/admin/feedback.php">
+            Reviews
         </a>
 
         <a href="/views/notifications/index.php">
@@ -854,15 +1037,22 @@ try {
             Profile
         </a>
 
+        <?php if ($isCeoDashboard): ?>
+            <a href="/views/admin/administrators.php">
+                Administrators
+            </a>
+        <?php endif; ?>
+
         <a class="nav-cta" href="/logout.php">
             Logout
         </a>
+        <?php endif; ?>
 
     </nav>
 
 </header>
 
-<main class="admin-dashboard">
+<main class="admin-dashboard<?= $isCeoDashboard ? ' ceo-dashboard' : '' ?>">
 
 
 <!-- ADMIN HEADER -->
@@ -870,11 +1060,11 @@ try {
 <section class="admin-header">
 
     <p class="eyebrow">
-        LUXESTAY ADMINISTRATION
+        <?= $isCeoDashboard ? 'LUXESTAY MANAGEMENT' : 'LUXESTAY ADMINISTRATION' ?>
     </p>
 
     <h1>
-        Admin Dashboard
+        <?= $isCeoDashboard ? 'CEO Dashboard' : 'Admin Dashboard' ?>
     </h1>
 
     <p>
@@ -891,9 +1081,61 @@ try {
 
 </section>
 
+<?php if ($isCeoDashboard): ?>
+<section class="welcome ceo-overview">
+    <p class="eyebrow">EXECUTIVE OVERVIEW</p>
+    <h2>Business performance at a glance</h2>
+    <div class="stat-grid ceo-kpi-grid">
+        <article><span>Total Guests</span><strong><?= $totalUsers ?></strong><small>Registered customer accounts</small></article>
+        <article><span>Total Rooms</span><strong><?= $totalRooms ?></strong><small>Hotel room inventory</small></article>
+        <article><span>Total Reservations</span><strong><?= $totalReservations ?></strong><small>All reservation records</small></article>
+        <article><span>Confirmed Reservations</span><strong><?= (int) $db->query("SELECT COUNT(*) FROM reservations WHERE LOWER(status) IN ('confirmed','approved')")->fetchColumn() ?></strong><small>Approved stays</small></article>
+        <article><span>Paid Revenue</span><strong>$<?= number_format($totalPaidRevenue, 2) ?></strong><small>Recorded successful payments</small></article>
+        <article><span>Refunded Amount</span><strong>$<?= number_format($ceoRefundedAmount, 2) ?></strong><small>Recorded refunds</small></article>
+        <article><span>Active Administrators</span><strong><?= $ceoAdministratorCount ?></strong><small>Operational staff accounts</small></article>
+        <article><span>Pending Reviews</span><strong><?= $ceoPendingReviews ?></strong><small>Awaiting moderation</small></article>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($isCeoDashboard): ?>
+<section class="ceo-analytics">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">EXECUTIVE ANALYTICS</p>
+            <h2>Business performance overview</h2>
+            <p>Read-only trends and distributions from the hotel&rsquo;s live data.</p>
+        </div>
+    </div>
+    <div class="ceo-chart-grid">
+        <article class="payment-chart-card ceo-chart-card ceo-chart-wide">
+            <h3>Reservation Trends</h3>
+            <div class="ceo-chart-wrapper"><canvas id="ceoReservationTrendChart"></canvas></div>
+        </article>
+        <article class="payment-chart-card ceo-chart-card ceo-chart-wide">
+            <h3>Revenue Overview</h3>
+            <div class="ceo-chart-wrapper"><canvas id="ceoRevenueChart"></canvas></div>
+        </article>
+        <article class="payment-chart-card ceo-chart-card">
+            <h3>Room / Occupancy Overview</h3>
+            <div class="ceo-chart-wrapper"><canvas id="ceoRoomChart"></canvas></div>
+        </article>
+        <article class="payment-chart-card ceo-chart-card">
+            <h3>Reservation Status</h3>
+            <div class="ceo-chart-wrapper"><canvas id="ceoStatusChart"></canvas></div>
+        </article>
+        <article class="payment-chart-card ceo-chart-card">
+            <h3>Review Ratings</h3>
+            <div class="ceo-chart-wrapper"><canvas id="ceoRatingChart"></canvas></div>
+        </article>
+    </div>
+</section>
+<?php endif; ?>
+
 
 <!-- PAYMENT ANALYTICS -->
 
+<?php if (!$isCeoDashboard): ?>
 <section class="payment-analytics">
 
     <div class="payment-analytics-header">
@@ -1064,8 +1306,10 @@ try {
     </div>
 
 </section>
+<?php endif; ?>
 
 
+<?php if (!$isCeoDashboard): ?>
 <!-- HOTEL PERFORMANCE -->
 
 <section class="welcome">
@@ -1089,7 +1333,7 @@ try {
 
             <h2>
                 <?= number_format(
-                    $todayBookings
+                    $todayReservations
                 ) ?>
             </h2>
 
@@ -1116,12 +1360,14 @@ try {
                 All reservations.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/reservations.php"
             >
                 Manage Reservations →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1142,12 +1388,14 @@ try {
                 Reservations requiring attention.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/reservations.php"
             >
                 Review Pending →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1169,12 +1417,14 @@ try {
                 Actual successful payments received today.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/payments.php"
             >
                 View Payments →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1324,12 +1574,14 @@ try {
                 Payments requiring attention.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/payments.php"
             >
                 Review Payments →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1350,12 +1602,14 @@ try {
                 Successfully completed customer payments.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/payments.php"
             >
                 View Payment Records →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1376,12 +1630,14 @@ try {
                 Refund records requiring attention.
             </p>
 
+            <?php if (!$isCeoDashboard): ?>
             <a
                 class="stat-link"
                 href="/views/admin/payments.php"
             >
                 Manage Payments →
             </a>
+            <?php endif; ?>
 
         </article>
 
@@ -1401,6 +1657,9 @@ try {
             <p>
                 Customer feedback and reviews.
             </p>
+            <a class="stat-link" href="/views/admin/feedback.php">
+                Moderate Reviews →
+            </a>
 
         </article>
 
@@ -1426,8 +1685,12 @@ try {
             </h2>
 
             <p>
-                See which rooms are occupied, reserved, or available and view booking dates and guest information.
+                See which rooms are occupied, reserved, or available and view reservation dates and guest information.
             </p>
+
+            <?php if (isCEO()): ?>
+                <p><a href="/views/admin/administrators.php">Manage Administrators →</a></p>
+            <?php endif; ?>
 
         </div>
 
@@ -1476,11 +1739,11 @@ try {
                         </th>
 
                         <th>
-                            Booked Until
+                            Reserved Until
                         </th>
 
                         <th>
-                            Booking
+                            Reservation
                         </th>
 
                     </tr>
@@ -1520,7 +1783,7 @@ try {
                         $guestName = '—';
                         $checkIn = '—';
                         $checkOut = '—';
-                        $bookingId = '—';
+                        $reservationId = '—';
 
                         /*
                         | Room currently occupied
@@ -1547,7 +1810,7 @@ try {
                                 $room['current_check_out']
                                 ?? '—';
 
-                            $bookingId =
+                            $reservationId =
                                 '#' .
                                 (
                                     $room['current_reservation_id']
@@ -1579,7 +1842,7 @@ try {
                                 $room['next_check_out']
                                 ?? '—';
 
-                            $bookingId =
+                            $reservationId =
                                 '#' .
                                 (
                                     $room['next_reservation_id']
@@ -1683,7 +1946,7 @@ try {
                             <td>
 
                                 <?= htmlspecialchars(
-                                    $bookingId
+                                    $reservationId
                                 ) ?>
 
                             </td>
@@ -1703,132 +1966,29 @@ try {
     </div>
 
 </section>
+<?php endif; ?>
+
+
 
 
 <!-- MANAGEMENT -->
 
-<section class="welcome management-section">
-
-    <p class="eyebrow">
-        MANAGEMENT
-    </p>
-
-    <h2>
-        Hotel Management
-    </h2>
-
-    <div class="cards">
-
-
-        <article>
-
-            <h2>
-                Reservations
-            </h2>
-
-            <p>
-                Approve, reject, cancel,
-                and manage all customer reservations.
-            </p>
-
-            <a href="/views/admin/reservations.php">
-                Open Reservations →
-            </a>
-
-        </article>
-
-
-        <article>
-
-            <h2>
-                Customers
-            </h2>
-
-            <p>
-                View registered customers and
-                customer account information.
-            </p>
-
-            <a href="/views/admin/customers.php">
-                Open Customers →
-            </a>
-
-        </article>
-
-
-        <article>
-
-            <h2>
-                Rooms
-            </h2>
-
-            <p>
-                Manage rooms, prices, capacity,
-                availability, and room status.
-            </p>
-
-            <a href="/views/admin/rooms.php">
-                Open Rooms →
-            </a>
-
-        </article>
-
-
-        <article>
-
-            <h2>
-                Customer Cash Flow
-            </h2>
-
-            <p>
-                Review payments, revenue,
-                transactions, pending payments,
-                and refund requests.
-            </p>
-
-            <a href="/views/admin/payments.php">
-                Open Cash Flow →
-            </a>
-
-        </article>
-
-
-        <article>
-
-            <h2>
-                Notifications
-            </h2>
-
-            <p>
-                Manage hotel system notifications.
-            </p>
-
-            <a href="/views/notifications/index.php">
-                Open Notifications →
-            </a>
-
-        </article>
-
-
-        <article>
-
-            <h2>
-                Reports
-            </h2>
-
-            <p>
-                View hotel statistics and
-                business performance reports.
-            </p>
-
-            <a href="/views/admin/reports.php">
-                Open Reports →
-            </a>
-
-        </article>
-
+<section class="welcome ceo-quick-links">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">QUICK LINKS</p>
+            <h2>Executive Workspace</h2>
+            <p>Jump directly to the read-only oversight and administrator areas available to the CEO.</p>
+        </div>
     </div>
-
+    <div class="ceo-quick-link-grid">
+        <a class="ceo-quick-link" href="/views/admin/customers.php"><span>Guests</span><small>Customer directory and account overview</small><b>Open →</b></a>
+        <a class="ceo-quick-link" href="/views/admin/rooms.php"><span>Rooms</span><small>Room inventory and current availability</small><b>Open →</b></a>
+        <a class="ceo-quick-link" href="/views/admin/reports.php"><span>Reports</span><small>Executive reports and business summaries</small><b>Open →</b></a>
+        <a class="ceo-quick-link" href="/views/admin/administrators.php"><span>Administrators</span><small>Create and manage operational staff</small><b>Open →</b></a>
+        <a class="ceo-quick-link" href="/views/admin/feedback.php"><span>Reviews</span><small>Review moderation and customer sentiment</small><b>Open →</b></a>
+        <a class="ceo-quick-link" href="/views/notifications/index.php"><span>Notifications</span><small>View CEO account notifications</small><b>Open →</b></a>
+    </div>
 </section>
 
 
@@ -1853,6 +2013,106 @@ try {
 
 
 <script>
+
+<?php if ($isCeoDashboard): ?>
+const ceoChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { intersect: false, mode: 'index' },
+    plugins: { legend: { position: 'bottom' }, tooltip: { enabled: true } },
+    scales: { y: { beginAtZero: true } }
+};
+
+const ceoChart = (id, config) => {
+    const canvas = document.getElementById(id);
+    if (canvas) {
+        new Chart(canvas, config);
+    }
+};
+
+ceoChart('ceoReservationTrendChart', {
+    type: 'line',
+    data: {
+        labels: <?= json_encode($ceoTrendLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+        datasets: [{
+            label: 'Reservations',
+            data: <?= json_encode($ceoTrendReservations) ?>,
+            borderColor: '#9b7418',
+            backgroundColor: 'rgba(155, 116, 24, .16)',
+            borderWidth: 3,
+            tension: .35,
+            fill: true
+        }]
+    },
+    options: ceoChartOptions
+});
+
+ceoChart('ceoRevenueChart', {
+    type: 'line',
+    data: {
+        labels: <?= json_encode($ceoRevenueLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+        datasets: [
+            {
+                label: 'Paid Revenue',
+                data: <?= json_encode($ceoPaidRevenue) ?>,
+                borderColor: '#176b3a',
+                backgroundColor: 'rgba(23, 107, 58, .12)',
+                borderWidth: 3,
+                tension: .35
+            },
+            {
+                label: 'Refunded Amount',
+                data: <?= json_encode($ceoRefundedRevenue) ?>,
+                borderColor: '#b42318',
+                backgroundColor: 'rgba(180, 35, 24, .10)',
+                borderWidth: 3,
+                tension: .35
+            }
+        ]
+    },
+    options: ceoChartOptions
+});
+
+ceoChart('ceoRoomChart', {
+    type: 'doughnut',
+    data: {
+        labels: <?= json_encode($ceoRoomLabels) ?>,
+        datasets: [{
+            data: <?= json_encode($ceoRoomValues) ?>,
+            backgroundColor: ['#176b3a', '#9b7418', '#102a4c'],
+            borderWidth: 0
+        }]
+    },
+    options: { ...ceoChartOptions, scales: {} }
+});
+
+ceoChart('ceoStatusChart', {
+    type: 'doughnut',
+    data: {
+        labels: <?= json_encode($ceoStatusLabels) ?>,
+        datasets: [{
+            data: <?= json_encode($ceoStatusValues) ?>,
+            backgroundColor: ['#9b7418', '#102a4c', '#b42318', '#64748b', '#176b3a'],
+            borderWidth: 0
+        }]
+    },
+    options: { ...ceoChartOptions, scales: {} }
+});
+
+ceoChart('ceoRatingChart', {
+    type: 'bar',
+    data: {
+        labels: <?= json_encode($ceoRatingLabels) ?>,
+        datasets: [{
+            label: 'Reviews',
+            data: <?= json_encode($ceoRatingValues) ?>,
+            backgroundColor: '#9b7418',
+            borderRadius: 6
+        }]
+    },
+    options: ceoChartOptions
+});
+<?php endif; ?>
 
 const paymentLabels =
     <?= json_encode(

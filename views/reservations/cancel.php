@@ -3,8 +3,11 @@
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../controllers/ReservationController.php';
+require_once __DIR__ . '/../../models/Reservation.php';
 
 requireLogin();
+
+(new Reservation())->expireStaleReservations();
 
 $userId =
     (int) ($_SESSION['user']['id'] ?? 0);
@@ -36,13 +39,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result =
             $reservationController->requestCancellation(
                 $reservationId,
-                $userId
-            );
+            $userId,
+            trim($_POST['cancellation_reason'] ?? ''),
+            trim($_POST['cancellation_remark'] ?? '')
+        );
 
         if ($result['success']) {
 
             header(
-                'Location: /views/bookings/cancel.php?id=' .
+                'Location: /views/reservations/cancel.php?id=' .
                 $reservationId . '&message=' . urlencode($result['message'])
             );
 
@@ -107,7 +112,7 @@ if ($reservationId > 0) {
 if (!$reservation) {
 
     header(
-        'Location: /views/bookings/index.php'
+        'Location: /views/reservations/index.php'
     );
 
     exit;
@@ -116,7 +121,7 @@ if (!$reservation) {
 $paymentStmt = $db->prepare("
     SELECT id
     FROM payments
-    WHERE booking_id = ?
+    WHERE reservation_id = ?
       AND LOWER(TRIM(status)) = 'paid'
     ORDER BY id DESC
     LIMIT 1
@@ -131,7 +136,7 @@ $hasPaidPayment = (bool) $paymentStmt->fetchColumn();
 $refundStmt = $db->prepare("
     SELECT amount, service_charge, refund_amount, refund_reference, refunded_at
     FROM payments
-    WHERE booking_id = ?
+    WHERE reservation_id = ?
       AND LOWER(TRIM(status)) = 'refunded'
     ORDER BY id DESC
     LIMIT 1
@@ -144,6 +149,11 @@ if ($reservation['status'] !== 'cancel_requested'
     $message = '';
 }
 
+$deadlineTimestamp = !empty($reservation['payment_deadline_at'])
+    ? strtotime($reservation['payment_deadline_at'])
+    : 0;
+$deadlineRemaining = max(0, $deadlineTimestamp - time());
+$isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRemaining <= 0;
 ?>
 
 <!DOCTYPE html>
@@ -290,36 +300,15 @@ if ($reservation['status'] !== 'cancel_requested'
     </div>
 
     <nav>
-
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/rooms/index.php">
-            Rooms
-        </a>
-
-        <a href="/views/bookings/index.php">
-            My Reservations
-        </a>
-
-        <a href="/views/payments/index.php">
-            Payments
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?>
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a href="/logout.php">
-            Logout
-        </a>
-
-    </nav>
+    <a href="/index.php">Home</a>
+    <a href="/views/rooms/index.php">Rooms</a>
+    <a href="/views/reservations/index.php">My Reservations</a>
+    <a href="/views/payments/index.php">Payments</a>
+    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
+    <a href="/views/feedback/index.php">Reviews</a>
+    <a href="/views/customers/profile.php">Profile</a>
+    <a class="nav-cta" href="/logout.php">Logout</a>
+</nav>
 
 </header>
 
@@ -359,22 +348,39 @@ if ($reservation['status'] !== 'cancel_requested'
 
 <?php elseif ($reservation['status'] === 'confirmed' && !$hasPaidPayment): ?>
 
-    <div class="status-panel confirmed">
-
-        <h2>Reservation Confirmed</h2>
-
-        <p>
-            Your stay is confirmed. Continue to the existing secure Stripe
-            Checkout flow when you are ready.
-        </p>
-
-    </div>
+    <?php if ($isDeadlineExpired): ?>
+        <div class="status-panel cancelled">
+            <h2>Payment Deadline Expired</h2>
+            <p>
+                The 10-minute payment deadline for this reservation has expired. This reservation has been cancelled and the room has become available again.
+            </p>
+        </div>
+    <?php else: ?>
+        <div class="status-panel confirmed">
+            <h2>Reservation Confirmed — Awaiting Payment</h2>
+            <p>
+                You have 10 minutes to complete payment for this reservation. If payment is not completed before the deadline, the reservation will be cancelled and the room will become available again.
+            </p>
+            <p style="margin-top: 10px; font-weight: 700; color: #b45309;" id="payment-timer-container">
+                ⏱ Payment deadline: <span id="payment-countdown">Calculating...</span>
+            </p>
+        </div>
+    <?php endif; ?>
 
 <?php elseif ($reservation['status'] === 'confirmed' && $hasPaidPayment): ?>
 
     <div class="status-panel confirmed">
         <h2>Payment Completed</h2>
         <p>Your reservation is confirmed and payment has been completed.</p>
+    </div>
+
+<?php elseif ($reservation['status'] === 'expired'): ?>
+
+    <div class="status-panel cancelled">
+        <h2>Reservation Expired</h2>
+        <p>
+            This reservation has expired because payment was not completed within the 10-minute deadline. The room hold has been released and made available again.
+        </p>
     </div>
 
 <?php elseif ($reservation['status'] === 'cancelled'): ?>
@@ -545,7 +551,7 @@ if ($reservation['status'] !== 'cancel_requested'
 
     <div class="hero-buttons">
 
-        <a href="/views/bookings/index.php">
+        <a href="/views/reservations/index.php">
             ← Back to My Reservations
         </a>
 
@@ -568,6 +574,18 @@ if ($reservation['status'] !== 'cancel_requested'
                     value="<?= (int) $reservation['id'] ?>"
                 >
 
+                <label for="cancellation_reason">Cancellation reason</label>
+                <select id="cancellation_reason" name="cancellation_reason" required>
+                    <option value="">Select a reason</option>
+                    <option value="Change of plans">Change of plans</option>
+                    <option value="Travel disruption">Travel disruption</option>
+                    <option value="Found another accommodation">Found another accommodation</option>
+                    <option value="Other">Other</option>
+                </select>
+
+                <label for="cancellation_remark">Additional remark (optional)</label>
+                <textarea id="cancellation_remark" name="cancellation_remark" rows="3"></textarea>
+
                 <button
                     type="submit"
                     class="cancel-button"
@@ -581,32 +599,38 @@ if ($reservation['status'] !== 'cancel_requested'
 
             <?php if (!$hasPaidPayment): ?>
 
-                <form
-                    method="POST"
-                    action="/views/payments/index.php"
-                    style="display: inline;"
-                >
-
-                    <input
-                        type="hidden"
-                        name="action"
-                        value="start_payment"
+                <?php if (!$isDeadlineExpired): ?>
+                    <form
+                        method="POST"
+                        action="/views/payments/index.php"
+                        style="display: inline;"
                     >
 
-                    <input
-                        type="hidden"
-                        name="reservation_id"
-                        value="<?= (int) $reservation['id'] ?>"
-                    >
+                        <input
+                            type="hidden"
+                            name="action"
+                            value="start_payment"
+                        >
 
-                    <button
-                        type="submit"
-                        class="payment-button"
-                    >
-                        Proceed to Payment →
-                    </button>
+                        <input
+                            type="hidden"
+                            name="reservation_id"
+                            value="<?= (int) $reservation['id'] ?>"
+                        >
 
-                </form>
+                        <button
+                            type="submit"
+                            class="payment-button"
+                        >
+                            Proceed to Payment →
+                        </button>
+
+                    </form>
+                <?php else: ?>
+                    <p style="color: #b91c1c; font-weight: 600;">
+                        Payment deadline expired. This reservation can no longer be paid.
+                    </p>
+                <?php endif; ?>
 
             <?php else: ?>
 
@@ -632,6 +656,18 @@ if ($reservation['status'] !== 'cancel_requested'
                     value="<?= (int) $reservation['id'] ?>"
                 >
 
+                <label for="cancellation_reason_confirmed">Cancellation reason</label>
+                <select id="cancellation_reason_confirmed" name="cancellation_reason" required>
+                    <option value="">Select a reason</option>
+                    <option value="Change of plans">Change of plans</option>
+                    <option value="Travel disruption">Travel disruption</option>
+                    <option value="Found another accommodation">Found another accommodation</option>
+                    <option value="Other">Other</option>
+                </select>
+
+                <label for="cancellation_remark_confirmed">Additional remark (optional)</label>
+                <textarea id="cancellation_remark_confirmed" name="cancellation_remark" rows="3"></textarea>
+
                 <button
                     type="submit"
                     class="cancel-button"
@@ -640,6 +676,12 @@ if ($reservation['status'] !== 'cancel_requested'
                 </button>
 
             </form>
+
+        <?php elseif ($reservation['status'] === 'expired'): ?>
+
+            <p style="color: #b91c1c; font-weight: 600;">
+                This reservation has expired because payment was not completed within the 10-minute deadline.
+            </p>
 
         <?php elseif ($reservation['status'] === 'cancelled'): ?>
 
@@ -688,6 +730,36 @@ if ($reservation['status'] !== 'cancel_requested'
 </div>
 
 </footer>
+
+<?php if (!empty($deadlineRemaining) && $deadlineRemaining > 0 && !$hasPaidPayment && ($reservation['status'] ?? '') === 'confirmed'): ?>
+<script>
+(function() {
+    let remaining = <?= (int) $deadlineRemaining ?>;
+    const countdownEl = document.getElementById('payment-countdown');
+    if (!countdownEl) return;
+
+    function updateTimer() {
+        if (remaining <= 0) {
+            countdownEl.textContent = 'Expired (00:00)';
+            const paymentBtn = document.querySelector('.payment-button');
+            if (paymentBtn) {
+                paymentBtn.disabled = true;
+                paymentBtn.textContent = 'Payment Deadline Expired';
+                paymentBtn.style.opacity = '0.5';
+                paymentBtn.style.cursor = 'not-allowed';
+            }
+            return;
+        }
+        const m = Math.floor(remaining / 60);
+        const s = remaining % 60;
+        countdownEl.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        remaining--;
+        setTimeout(updateTimer, 1000);
+    }
+    updateTimer();
+})();
+</script>
+<?php endif; ?>
 
 </body>
 

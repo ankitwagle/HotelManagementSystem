@@ -40,10 +40,16 @@ $rooms = $db->query("
 */
 
 $roomType = trim(
-    $_GET['room_type']
-    ?? $_POST['room_type']
-    ?? ''
+    $_GET['room_type'] ?? ''
 );
+
+if ($roomType === '' && !empty($_GET['room_id'])) {
+    $legacyRoom = $db->prepare(
+        'SELECT room_type FROM rooms WHERE id = ? LIMIT 1'
+    );
+    $legacyRoom->execute([(int) $_GET['room_id']]);
+    $roomType = (string) ($legacyRoom->fetchColumn() ?: '');
+}
 
 
 /*
@@ -95,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error === '') {
 
     if ($result['success']) {
         header(
-            'Location: /views/bookings/cancel.php?id=' .
+            'Location: /views/reservations/cancel.php?id=' .
             (int) $result['id']
         );
         exit;
@@ -193,44 +199,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error === '') {
                     Room Type
                 </label>
 
-                <select
+                <input
                     id="room_type"
                     name="room_type"
+                    value="<?= htmlspecialchars($roomType) ?>"
+                    readonly
                     required
                 >
-
-                    <option value="">
-                        Select a room type
-                    </option>
-
-                    <?php foreach ($rooms as $room): ?>
-
-                        <option
-                            value="<?= htmlspecialchars(
-                                $room['room_type']
-                            ) ?>"
-                            <?= $roomType === $room['room_type']
-                                ? 'selected'
-                                : ''
-                            ?>
-                        >
-
-                            <?= htmlspecialchars(
-                                $room['room_type']
-                            ) ?>
-
-                            -
-                            $<?= number_format(
-                                (float) $room['price'],
-                                2
-                            ) ?>
-                            / night
-
-                        </option>
-
-                    <?php endforeach; ?>
-
-                </select>
 
 
                 <!-- CHECK IN -->

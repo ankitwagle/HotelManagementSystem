@@ -79,48 +79,74 @@ class ReservationController
         |--------------------------------------------------------------------------
         */
 
-        $room = $this->reservationModel->findAvailableRoom(
-            $roomType,
-            $checkIn,
-            $checkOut,
-            $guests
+        $lockName = 'luxestay_reservation_allocation';
+        $lockStmt = $this->reservationModel->getDatabase()->prepare(
+            'SELECT GET_LOCK(?, 10)'
         );
-
-        if (!$room) {
+        $lockStmt->execute([$lockName]);
+        if ((int) $lockStmt->fetchColumn() !== 1) {
             return [
                 'success' => false,
-                'message' =>
-                    'No rooms of this type are available for the selected dates.'
+                'message' => 'Reservation allocation is busy. Please try again.'
             ];
         }
 
-        $roomId = (int) $room['id'];
-
-        /*
-        |--------------------------------------------------------------------------
-        | Create Reservation
-        |--------------------------------------------------------------------------
-        */
-
+        $room = null;
         try {
-
-            $reservationId =
-                $this->reservationModel->create(
-                    $userId,
-                    $roomId,
+            $room = $this->reservationModel->findAvailableRoom(
+                $roomType,
+                $checkIn,
+                $checkOut,
+                $guests
+            );
+            if (!$room) {
+                $holdStatus = $this->reservationModel->checkRoomTypeHoldStatus(
+                    $roomType,
                     $checkIn,
                     $checkOut,
-                    $guests,
-                    $specialRequests
+                    $guests
                 );
 
-        } catch (PDOException $e) {
+                if ($holdStatus === 'temporarily_held') {
+                    return [
+                        'success' => false,
+                        'message' =>
+                            'All rooms of this type are currently reserved temporarily while other customers complete payment. Please check again after 10 minutes.'
+                    ];
+                }
 
+                if ($holdStatus === 'fully_booked') {
+                    return [
+                        'success' => false,
+                        'message' =>
+                            'All rooms of this type are already booked for the selected dates. Please choose different dates or another room type.'
+                    ];
+                }
+
+                return [
+                    'success' => false,
+                    'message' =>
+                        'No rooms of this type are available for the selected dates.'
+                ];
+            }
+            $reservationId = $this->reservationModel->create(
+                $userId,
+                (int) $room['id'],
+                $checkIn,
+                $checkOut,
+                $guests,
+                $specialRequests
+            );
+        } catch (PDOException $e) {
             return [
                 'success' => false,
                 'message' =>
                     'Database error while creating reservation.'
             ];
+        } finally {
+            $this->reservationModel->getDatabase()
+                ->prepare('SELECT RELEASE_LOCK(?)')
+                ->execute([$lockName]);
         }
 
         /*
@@ -181,7 +207,9 @@ class ReservationController
      */
     public function requestCancellation(
         int $reservationId,
-        int $userId
+        int $userId,
+        string $reason = '',
+        string $remark = ''
     ): array {
 
         if ($reservationId <= 0) {
@@ -198,9 +226,18 @@ class ReservationController
             ];
         }
 
+        if (trim($reason) === '') {
+            return [
+                'success' => false,
+                'message' => 'Please provide a cancellation reason.'
+            ];
+        }
+
         $success = $this->reservationModel->requestCancellation(
             $reservationId,
-            $userId
+            $userId,
+            trim($reason),
+            trim($remark)
         );
 
         if ($success) {
@@ -228,9 +265,19 @@ class ReservationController
         ];
     }
 
-    public function cancel(int $reservationId, int $userId): array
+    public function cancel(
+        int $reservationId,
+        int $userId,
+        string $reason = '',
+        string $remark = ''
+    ): array
     {
-        return $this->requestCancellation($reservationId, $userId);
+        return $this->requestCancellation(
+            $reservationId,
+            $userId,
+            $reason,
+            $remark
+        );
     }
 
     public function approveCancellation(int $reservationId): array
@@ -273,6 +320,20 @@ class ReservationController
                 'success' => false,
                 'message' => 'The refund was processed, but the reservation could not be cancelled.'
             ];
+        }
+
+        $reservation = $this->reservationModel->getById($reservationId);
+        if ($reservation) {
+            try {
+                $this->notificationModel->create(
+                    (int) $reservation['user_id'],
+                    'Cancellation Approved',
+                    'Cancellation for reservation #' . $reservationId .
+                    ' was approved.'
+                );
+            } catch (PDOException $e) {
+                // Cancellation state is already persisted.
+            }
         }
 
         $message = 'Reservation #' . $reservationId . ' was cancelled successfully.';

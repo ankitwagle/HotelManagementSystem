@@ -5,10 +5,17 @@ require_once __DIR__ . '/../config/database.php';
 class Reservation
 {
     private PDO $db;
+    private const HOLD_MINUTES = 10;
+    private const PAYMENT_MINUTES = 10;
 
     public function __construct()
     {
         $this->db = Database::connect();
+    }
+
+    public function getDatabase(): PDO
+    {
+        return $this->db;
     }
 
     /**
@@ -18,8 +25,11 @@ class Reservation
     public function findAvailableRoom(
         string $roomType,
         string $checkIn,
-        string $checkOut
+        string $checkOut,
+        int $guests = 1
     ): ?array {
+
+        $this->expireStaleReservations();
 
         $stmt = $this->db->prepare("
             SELECT
@@ -33,11 +43,41 @@ class Reservation
             FROM rooms rm
             WHERE rm.room_type = ?
               AND rm.status = 'available'
+              AND rm.capacity >= ?
               AND NOT EXISTS (
                   SELECT 1
                   FROM reservations r
                   WHERE r.room_id = rm.id
                     AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+                    AND (
+                        (
+                            r.status = 'pending'
+                            AND r.hold_expires_at IS NOT NULL
+                            AND r.hold_expires_at > NOW()
+                        )
+                        OR
+                        (
+                            r.status IN ('confirmed', 'cancel_requested')
+                            AND EXISTS (
+                                SELECT 1
+                                FROM payments p
+                                WHERE p.reservation_id = r.id
+                                  AND LOWER(TRIM(p.status)) = 'paid'
+                            )
+                        )
+                        OR
+                        (
+                            r.status IN ('confirmed', 'cancel_requested')
+                            AND NOT EXISTS (
+                                SELECT 1
+                                FROM payments p
+                                WHERE p.reservation_id = r.id
+                                  AND LOWER(TRIM(p.status)) IN ('paid', 'refunded')
+                            )
+                            AND r.payment_deadline_at IS NOT NULL
+                            AND r.payment_deadline_at > NOW()
+                        )
+                    )
                     AND r.check_in < ?
                     AND r.check_out > ?
               )
@@ -47,6 +87,7 @@ class Reservation
 
         $stmt->execute([
             $roomType,
+            $guests,
             $checkOut,
             $checkIn
         ]);
@@ -66,13 +107,44 @@ class Reservation
         string $checkOut
     ): bool {
 
+        $this->expireStaleReservations();
+
         $stmt = $this->db->prepare("
             SELECT COUNT(*)
-            FROM reservations
-            WHERE room_id = ?
-              AND status IN ('pending', 'confirmed', 'cancel_requested')
-              AND check_in < ?
-              AND check_out > ?
+            FROM reservations r
+            WHERE r.room_id = ?
+              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND (
+                  (
+                      r.status = 'pending'
+                      AND r.hold_expires_at IS NOT NULL
+                      AND r.hold_expires_at > NOW()
+                  )
+                  OR
+                  (
+                      r.status IN ('confirmed', 'cancel_requested')
+                      AND EXISTS (
+                          SELECT 1
+                          FROM payments p
+                          WHERE p.reservation_id = r.id
+                            AND LOWER(TRIM(p.status)) = 'paid'
+                      )
+                  )
+                  OR
+                  (
+                      r.status IN ('confirmed', 'cancel_requested')
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM payments p
+                          WHERE p.reservation_id = r.id
+                            AND LOWER(TRIM(p.status)) IN ('paid', 'refunded')
+                      )
+                      AND r.payment_deadline_at IS NOT NULL
+                      AND r.payment_deadline_at > NOW()
+                  )
+              )
+              AND r.check_in < ?
+              AND r.check_out > ?
         ");
 
         $stmt->execute([
@@ -134,9 +206,11 @@ class Reservation
                 guests,
                 special_requests,
                 status,
-                created_at
+                created_at,
+                hold_expires_at,
+                payment_deadline_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW())
+            VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW(), DATE_ADD(NOW(), INTERVAL 10 MINUTE), DATE_ADD(NOW(), INTERVAL 10 MINUTE))
         ");
 
         $stmt->execute([
@@ -157,6 +231,7 @@ class Reservation
      */
     public function getUserReservations(int $userId): array
     {
+        $this->expireStaleReservations();
         $stmt = $this->db->prepare("
             SELECT
                 r.*,
@@ -181,18 +256,25 @@ class Reservation
      */
     public function requestCancellation(
         int $reservationId,
-        int $userId
+        int $userId,
+        string $reason = '',
+        string $remark = ''
     ): bool {
 
         $stmt = $this->db->prepare("
             UPDATE reservations
-            SET status = 'cancel_requested'
+            SET status = 'cancel_requested',
+                cancellation_reason = ?,
+                cancellation_remark = ?,
+                cancellation_requested_at = NOW()
             WHERE id = ?
               AND user_id = ?
               AND status IN ('pending', 'confirmed')
         ");
 
         $stmt->execute([
+            $reason,
+            $remark,
             $reservationId,
             $userId
         ]);
@@ -202,13 +284,19 @@ class Reservation
 
     public function getById(int $reservationId): ?array
     {
+        $this->expireStaleReservations();
         $stmt = $this->db->prepare("
             SELECT
                 r.*,
                 u.name AS customer_name,
-                u.email AS customer_email
+                u.email AS customer_email,
+                u.phone AS customer_phone,
+                rm.room_number,
+                rm.room_type AS room_name,
+                rm.price AS room_price
             FROM reservations r
             INNER JOIN users u ON u.id = r.user_id
+            INNER JOIN rooms rm ON rm.id = r.room_id
             WHERE r.id = ?
             LIMIT 1
         ");
@@ -224,6 +312,7 @@ class Reservation
      */
     public function getAllReservations(): array
     {
+        $this->expireStaleReservations();
         $stmt = $this->db->query("
             SELECT
                 r.id,
@@ -242,7 +331,13 @@ class Reservation
                 r.guests,
                 r.special_requests,
                 r.status,
-                r.created_at
+                r.created_at,
+                r.hold_expires_at,
+                r.payment_deadline_at,
+                r.cancellation_reason,
+                r.cancellation_remark,
+                r.cancellation_requested_at,
+                r.cancellation_approved_at
 
             FROM reservations r
 
@@ -282,7 +377,13 @@ class Reservation
                 r.check_out,
                 r.guests,
                 r.status,
-                r.created_at
+                r.created_at,
+                r.hold_expires_at,
+                r.payment_deadline_at,
+                r.cancellation_reason,
+                r.cancellation_remark,
+                r.cancellation_requested_at,
+                r.cancellation_approved_at
 
             FROM reservations r
 
@@ -315,7 +416,8 @@ class Reservation
             'pending',
             'confirmed',
             'cancel_requested',
-            'cancelled'
+            'cancelled',
+            'expired'
         ];
 
         if (!in_array($status, $allowedStatuses, true)) {
@@ -324,16 +426,177 @@ class Reservation
 
         $stmt = $this->db->prepare("
             UPDATE reservations
-            SET status = ?
+            SET status = ?,
+                confirmed_at = CASE
+                    WHEN ? = 'confirmed' THEN NOW()
+                    ELSE confirmed_at
+                END,
+                payment_deadline_at = CASE
+                    WHEN ? = 'confirmed' THEN DATE_ADD(NOW(), INTERVAL 10 MINUTE)
+                    WHEN ? IN ('cancelled', 'expired') THEN NULL
+                    ELSE payment_deadline_at
+                END,
+                cancellation_approved_at = CASE
+                    WHEN ? IN ('cancelled', 'expired') THEN NOW()
+                    ELSE cancellation_approved_at
+                END
             WHERE id = ?
         ");
 
         $stmt->execute([
             $status,
+            $status,
+            $status,
+            $status,
+            $status,
             $reservationId
         ]);
 
         return $stmt->rowCount() > 0;
+    }
+
+    public function expireStaleReservations(): int
+    {
+        $selectStmt = $this->db->query("
+            SELECT id, user_id
+            FROM reservations
+            WHERE (
+                status = 'pending'
+                AND hold_expires_at IS NOT NULL
+                AND hold_expires_at <= NOW()
+            )
+            OR (
+                status = 'confirmed'
+                AND payment_deadline_at IS NOT NULL
+                AND payment_deadline_at <= NOW()
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM payments p
+                    WHERE p.reservation_id = reservations.id
+                      AND LOWER(TRIM(p.status)) IN ('paid', 'refunded')
+                )
+            )
+        ");
+        $expiring = $selectStmt ? $selectStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+        if (empty($expiring)) {
+            return 0;
+        }
+
+        $ids = array_map(static fn(array $r): int => (int) $r['id'], $expiring);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+        $stmt = $this->db->prepare("
+            UPDATE reservations
+            SET status = 'expired'
+            WHERE id IN ($placeholders)
+        ");
+        $stmt->execute($ids);
+
+        try {
+            require_once __DIR__ . '/Notification.php';
+            $notificationModel = new Notification();
+            foreach ($expiring as $row) {
+                $notificationModel->create(
+                    (int) $row['user_id'],
+                    'Reservation Expired',
+                    'Your reservation #' . (int) $row['id'] . ' has expired because payment was not completed within the 10-minute deadline. The room hold has been released.'
+                );
+            }
+        } catch (Exception $e) {
+            // Non-blocking notification failure
+        }
+
+        return count($ids);
+    }
+
+    /**
+     * Check whether all rooms of a type are held temporarily awaiting payment
+     * vs genuinely unavailable/fully booked.
+     */
+    public function checkRoomTypeHoldStatus(
+        string $roomType,
+        string $checkIn,
+        string $checkOut,
+        int $guests = 1
+    ): string {
+        $this->expireStaleReservations();
+
+        $roomsStmt = $this->db->prepare("
+            SELECT id
+            FROM rooms
+            WHERE room_type = ?
+              AND status = 'available'
+              AND capacity >= ?
+        ");
+        $roomsStmt->execute([$roomType, $guests]);
+        $matchingRoomIds = $roomsStmt->fetchAll(PDO::FETCH_COLUMN);
+
+        if (empty($matchingRoomIds)) {
+            return 'no_rooms';
+        }
+
+        $totalMatching = count($matchingRoomIds);
+        $inClause = implode(',', array_fill(0, $totalMatching, '?'));
+
+        // Paid/confirmed completed reservations
+        $paidParams = array_merge($matchingRoomIds, [$checkOut, $checkIn]);
+        $paidStmt = $this->db->prepare("
+            SELECT COUNT(DISTINCT r.room_id)
+            FROM reservations r
+            WHERE r.room_id IN ($inClause)
+              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND EXISTS (
+                  SELECT 1 FROM payments p
+                  WHERE p.reservation_id = r.id
+                    AND LOWER(TRIM(p.status)) = 'paid'
+              )
+              AND r.check_in < ?
+              AND r.check_out > ?
+        ");
+        $paidStmt->execute($paidParams);
+        $paidCount = (int) $paidStmt->fetchColumn();
+
+        // Active temporary holds awaiting payment
+        $holdParams = array_merge($matchingRoomIds, [$checkOut, $checkIn]);
+        $holdStmt = $this->db->prepare("
+            SELECT COUNT(DISTINCT r.room_id)
+            FROM reservations r
+            WHERE r.room_id IN ($inClause)
+              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND NOT EXISTS (
+                  SELECT 1 FROM payments p
+                  WHERE p.reservation_id = r.id
+                    AND LOWER(TRIM(p.status)) = 'paid'
+              )
+              AND (
+                  (
+                      r.status = 'pending'
+                      AND r.hold_expires_at IS NOT NULL
+                      AND r.hold_expires_at > NOW()
+                  )
+                  OR
+                  (
+                      r.status IN ('confirmed', 'cancel_requested')
+                      AND r.payment_deadline_at IS NOT NULL
+                      AND r.payment_deadline_at > NOW()
+                  )
+              )
+              AND r.check_in < ?
+              AND r.check_out > ?
+        ");
+        $holdStmt->execute($holdParams);
+        $holdCount = (int) $holdStmt->fetchColumn();
+
+        if (($paidCount + $holdCount) >= $totalMatching && $holdCount > 0) {
+            return 'temporarily_held';
+        }
+
+        if ($paidCount >= $totalMatching) {
+            return 'fully_booked';
+        }
+
+        return 'available';
     }
 }
 ?>

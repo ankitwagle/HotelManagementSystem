@@ -50,98 +50,49 @@ require_once __DIR__ . '/config/config.php';
 
     <nav>
 
-        <a
-            class="active"
-            href="/index.php"
-        >
-            Home
-        </a>
+        <?php if (isCEO()): ?>
 
-        <?php if (
-            isLoggedIn() &&
-            ($_SESSION['user']['role'] ?? '') === 'admin'
-        ): ?>
+            <a class="active" href="/index.php">Home</a>
+            <a href="/views/admin/index.php">Dashboard</a>
+            <a href="/views/admin/customers.php">Guests</a>
+            <a href="/views/admin/rooms.php">Rooms</a>
+            <a href="/views/admin/reports.php">Reports</a>
+            <a href="/views/admin/administrators.php">Administrators</a>
+            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
+            <a href="/views/admin/feedback.php">Reviews</a>
+            <a href="/views/customers/profile.php">Profile</a>
+            <a class="nav-cta" href="/logout.php">Logout</a>
 
-            <a href="/views/admin/index.php">
-                Dashboard
-            </a>
+        <?php elseif (isOperationalAdmin()): ?>
 
-            <a href="/views/admin/reservations.php">
-                Reservations
-            </a>
+            <a class="active" href="/index.php">Home</a>
+            <a href="/views/admin/index.php">Dashboard</a>
+            <a href="/views/admin/reservations.php">Reservations</a>
+            <a href="/views/admin/customers.php">Guests</a>
+            <a href="/views/admin/rooms.php">Rooms</a>
+            <a href="/views/admin/payments.php">Payments</a>
+            <a href="/views/admin/reports.php">Reports</a>
+            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
+            <a href="/views/admin/feedback.php">Reviews</a>
+            <a href="/views/customers/profile.php">Profile</a>
+            <a class="nav-cta" href="/logout.php">Logout</a>
 
-            <a href="/views/admin/customers.php">
-                Guests
-            </a>
+        <?php elseif (isLoggedIn()): ?>
 
-            <a href="/views/admin/rooms.php">
-                Rooms
-            </a>
-
-            <a href="/views/admin/payments.php">
-                Payments
-            </a>
-
-            <a href="/views/admin/reports.php">
-                Reports
-            </a>
-
-            <a href="/views/notifications/index.php">
-                Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?>
-            </a>
-
-            <a href="/views/customers/profile.php">
-                Profile
-            </a>
-
-            <a
-                class="nav-cta"
-                href="/logout.php"
-            >
-                Logout
-            </a>
+            <a class="active" href="/index.php">Home</a>
+            <a href="/views/rooms/index.php">Rooms</a>
+            <a href="/views/reservations/index.php">My Reservations</a>
+            <a href="/views/payments/index.php">Payments</a>
+            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
+            <a href="/views/feedback/index.php">Reviews</a>
+            <a href="/views/customers/profile.php">Profile</a>
+            <a class="nav-cta" href="/logout.php">Logout</a>
 
         <?php else: ?>
 
-            <a href="/views/rooms/index.php">
-                Rooms
-            </a>
-
-            <?php if (isLoggedIn()): ?>
-
-                <a href="/views/bookings/index.php">
-                    My Reservations
-                </a>
-
-                <a href="/views/payments/index.php">
-                    Payments
-                </a>
-
-                <a href="/views/notifications/index.php">
-                    Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?>
-                </a>
-
-                <a href="/views/customers/profile.php">
-                    Profile
-                </a>
-
-                <a
-                    class="nav-cta"
-                    href="/logout.php"
-                >
-                    Logout
-                </a>
-
-            <?php else: ?>
-
-                <a
-                    class="nav-cta"
-                    href="/login.php"
-                >
-                    Login
-                </a>
-
-            <?php endif; ?>
+            <a class="active" href="/index.php">Home</a>
+            <a href="/views/rooms/index.php">Rooms</a>
+            <a class="nav-cta" href="/login.php">Login</a>
 
         <?php endif; ?>
 
@@ -198,7 +149,7 @@ require_once __DIR__ . '/config/config.php';
                 <?php else: ?>
 
                     <a
-                        href="/views/bookings/index.php"
+                        href="/views/reservations/index.php"
                         class="secondary"
                     >
                         My Reservations
@@ -684,13 +635,11 @@ require_once __DIR__ . '/config/config.php';
 
         <?php if (isLoggedIn()): ?>
 
-            <?php if (
-                ($_SESSION['user']['role'] ?? '') !== 'admin'
-            ): ?>
+            <?php if (!isAdmin()): ?>
 
                 <p>
 
-                    <a href="/views/bookings/index.php">
+                    <a href="/views/reservations/index.php">
                         My Reservations
                     </a>
 
@@ -728,11 +677,20 @@ require_once __DIR__ . '/config/config.php';
 
 
         <p>
-            Amenities
-        </p>
-
-        <p>
-            Reviews
+            <?php
+            // Send each account type to the appropriate review destination.
+            if (isCEO() || isOperationalAdmin()) {
+                $quickReviewsUrl = '/views/admin/feedback.php';
+            } elseif (isLoggedIn()) {
+                $quickReviewsUrl = '/views/feedback/index.php';
+            } else {
+                // Public visitors can browse published reviews alongside room listings.
+                $quickReviewsUrl = '/views/rooms/index.php#guest-reviews';
+            }
+            ?>
+            <a href="<?= htmlspecialchars($quickReviewsUrl, ENT_QUOTES, 'UTF-8') ?>">
+                Reviews
+            </a>
         </p>
 
     </div>
@@ -797,8 +755,21 @@ require_once __DIR__ . '/config/config.php';
                     Reports
                 </a>
 
+                <a href="/views/admin/feedback.php">
+                    Reviews
+                </a>
+
             </p>
 
+        </div>
+
+        <div>
+            <strong>Location & Contact</strong>
+            <p><?= htmlspecialchars(HOTEL_CITY) ?></p>
+            <?php if (HOTEL_ADDRESS !== ''): ?><p><?= htmlspecialchars(HOTEL_ADDRESS) ?></p><?php endif; ?>
+            <?php if (HOTEL_MAP_URL !== ''): ?><p><a href="<?= htmlspecialchars(HOTEL_MAP_URL) ?>" target="_blank" rel="noopener">Open map</a></p><?php endif; ?>
+            <?php if (HOTEL_PHONE !== ''): ?><p><?= htmlspecialchars(HOTEL_PHONE) ?></p><?php endif; ?>
+            <?php if (HOTEL_EMAIL !== ''): ?><p><?= htmlspecialchars(HOTEL_EMAIL) ?></p><?php endif; ?>
         </div>
 
     <?php else: ?>
@@ -817,7 +788,7 @@ require_once __DIR__ . '/config/config.php';
             </p>
 
             <p>
-                +1 (555) 000-0000
+                +977-9898989898
             </p>
 
         </div>

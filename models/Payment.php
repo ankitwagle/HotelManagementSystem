@@ -49,6 +49,10 @@ class Payment
             WHERE r.id = ?
               AND r.user_id = ?
               AND r.status = 'confirmed'
+              AND (
+                  r.payment_deadline_at IS NULL
+                  OR r.payment_deadline_at > NOW()
+              )
 
             LIMIT 1
         ");
@@ -74,7 +78,7 @@ class Payment
         $stmt = $this->db->prepare("
             SELECT
                 id,
-                booking_id,
+                reservation_id,
                 amount,
                 payment_method,
                 transaction_reference,
@@ -82,7 +86,7 @@ class Payment
                 paid_at,
                 created_at
             FROM payments
-            WHERE booking_id = ?
+            WHERE reservation_id = ?
             ORDER BY id DESC
             LIMIT 1
         ");
@@ -96,12 +100,42 @@ class Payment
         return $payment ?: null;
     }
 
+    public function getWebhookReservation(int $reservationId): ?array
+    {
+        $stmt = $this->db->prepare("
+            SELECT
+                r.id AS reservation_id,
+                r.user_id,
+                r.status,
+                r.check_in,
+                r.check_out,
+                rm.price
+            FROM reservations r
+            INNER JOIN rooms rm ON rm.id = r.room_id
+            WHERE r.id = ?
+            LIMIT 1
+        ");
+        $stmt->execute([$reservationId]);
+        $reservation = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$reservation) {
+            return null;
+        }
+
+        $checkIn = new DateTime($reservation['check_in']);
+        $checkOut = new DateTime($reservation['check_out']);
+        $nights = max(1, $checkIn->diff($checkOut)->days);
+        $reservation['expected_amount'] = $nights * (float) $reservation['price'];
+
+        return $reservation;
+    }
+
     public function getSuccessfulPaidPayment(int $reservationId): ?array
     {
         $stmt = $this->db->prepare("
             SELECT
                 id,
-                booking_id,
+                reservation_id,
                 amount,
                 payment_method,
                 transaction_reference,
@@ -113,7 +147,7 @@ class Payment
                 refunded_at,
                 created_at
             FROM payments
-            WHERE booking_id = ?
+            WHERE reservation_id = ?
               AND LOWER(TRIM(status)) IN ('paid', 'refunded')
             ORDER BY id DESC
             LIMIT 1
@@ -163,10 +197,26 @@ class Payment
         string $transactionReference
     ): int {
 
+        $eligibility = $this->db->prepare("
+            SELECT id
+            FROM reservations
+            WHERE id = ?
+              AND status = 'confirmed'
+              AND (
+                  payment_deadline_at IS NULL
+                  OR payment_deadline_at > NOW()
+              )
+            LIMIT 1
+        ");
+        $eligibility->execute([$reservationId]);
+        if (!$eligibility->fetchColumn()) {
+            throw new RuntimeException('Reservation payment deadline has expired.');
+        }
+
         $stmt = $this->db->prepare("
             INSERT INTO payments
             (
-                booking_id,
+                reservation_id,
                 amount,
                 payment_method,
                 transaction_reference,
@@ -204,7 +254,7 @@ class Payment
         $stmt = $this->db->prepare("
             SELECT
                 p.id,
-                p.booking_id,
+                p.reservation_id,
                 p.amount,
                 p.payment_method,
                 p.transaction_reference,
@@ -220,7 +270,7 @@ class Payment
             FROM payments p
 
             INNER JOIN reservations r
-                ON p.booking_id = r.id
+                ON p.reservation_id = r.id
 
             INNER JOIN rooms rm
                 ON r.room_id = rm.id

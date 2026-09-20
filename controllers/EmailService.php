@@ -67,7 +67,7 @@ class EmailService
                     </h1>
 
                     <p>
-                        This code expires in 30 seconds.
+                        This code expires in 60 seconds.
                     </p>
 
                     <p>
@@ -84,7 +84,7 @@ class EmailService
 
             $mail->AltBody =
                 "Your LuxeStay OTP is: {$otp}. "
-                . "This code expires in 10 minutes.";
+                . "This code expires in 60 seconds.";
 
             $mail->send();
 
