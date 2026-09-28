@@ -76,40 +76,54 @@ class AuthController
         ];
     }
 
-    public function register(
+    public function getUserModelForRegistrationCheck(string $email): ?array
+    {
+        return $this->userModel->findByEmail($email);
+    }
+
+    public function emailExists(string $email): bool
+    {
+        return $this->userModel->findByEmail($email) !== null;
+    }
+
+    /**
+     * Create a guest account after email registration OTP verification.
+     * The password is already hashed before it is stored in the session.
+     */
+    public function registerVerified(
         string $name,
         string $email,
         string $phone,
         string $address,
-        string $password,
+        string $passwordHash,
         ?string $gender = null
     ): array {
-
         if ($this->userModel->findByEmail($email)) {
-
             return [
                 'success' => false,
                 'message' => 'An account with this email already exists.'
             ];
         }
 
-        $id = $this->userModel->create(
+        $id = $this->userModel->createWithPasswordHash(
             $name,
             $email,
             $phone,
             $address,
-            $password,
+            $passwordHash,
             $gender
         );
 
         $user = $this->userModel->findById($id);
 
-        $_SESSION['user'] = [
-            'id' => $user['id'],
-            'name' => $user['name'],
-            'email' => $user['email'],
-            'role' => $user['role']
-        ];
+        if (!$user) {
+            return [
+                'success' => false,
+                'message' => 'Unable to create the account.'
+            ];
+        }
+
+        $this->completeLogin($user);
 
         return [
             'success' => true

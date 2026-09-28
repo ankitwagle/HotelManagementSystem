@@ -34,71 +34,7 @@ require_once __DIR__ . '/config/config.php';
 
 <body class="luxury-home">
 
-<header class="site-header">
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            aria-label="LuxeStay home"
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-
-        <?php if (isCEO()): ?>
-
-            <a class="active" href="/index.php">Home</a>
-            <a href="/views/admin/index.php">Dashboard</a>
-            <a href="/views/admin/customers.php">Guests</a>
-            <a href="/views/admin/rooms.php">Rooms</a>
-            <a href="/views/admin/reports.php">Reports</a>
-            <a href="/views/admin/administrators.php">Administrators</a>
-            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
-            <a href="/views/admin/feedback.php">Reviews</a>
-            <a href="/views/customers/profile.php">Profile</a>
-            <a class="nav-cta" href="/logout.php">Logout</a>
-
-        <?php elseif (isOperationalAdmin()): ?>
-
-            <a class="active" href="/index.php">Home</a>
-            <a href="/views/admin/index.php">Dashboard</a>
-            <a href="/views/admin/reservations.php">Reservations</a>
-            <a href="/views/admin/customers.php">Guests</a>
-            <a href="/views/admin/rooms.php">Rooms</a>
-            <a href="/views/admin/payments.php">Payments</a>
-            <a href="/views/admin/reports.php">Reports</a>
-            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
-            <a href="/views/admin/feedback.php">Reviews</a>
-            <a href="/views/customers/profile.php">Profile</a>
-            <a class="nav-cta" href="/logout.php">Logout</a>
-
-        <?php elseif (isLoggedIn()): ?>
-
-            <a class="active" href="/index.php">Home</a>
-            <a href="/views/rooms/index.php">Rooms</a>
-            <a href="/views/reservations/index.php">My Reservations</a>
-            <a href="/views/payments/index.php">Payments</a>
-            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/views/partials/notification-badge.php'; ?></a>
-            <a href="/views/feedback/index.php">Reviews</a>
-            <a href="/views/customers/profile.php">Profile</a>
-            <a class="nav-cta" href="/logout.php">Logout</a>
-
-        <?php else: ?>
-
-            <a class="active" href="/index.php">Home</a>
-            <a href="/views/rooms/index.php">Rooms</a>
-            <a class="nav-cta" href="/login.php">Login</a>
-
-        <?php endif; ?>
-
-    </nav>
-
-</header>
+<?php require __DIR__ . '/views/partials/site-header.php'; ?>
 
 
 <main>
@@ -131,6 +67,17 @@ require_once __DIR__ . '/config/config.php';
             <a href="/views/rooms/index.php">
                 Explore Rooms
                 <span>→</span>
+            </a>
+
+            <a
+                href="https://www.google.com/maps/search/?api=1&amp;query=Budhanilkantha%2C%20Kathmandu%2C%20Nepal"
+                class="map-button"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open LuxeStay location in Google Maps"
+            >
+                Open Map in Google
+                <span>↗</span>
             </a>
 
             <?php if (isLoggedIn()): ?>
@@ -255,7 +202,7 @@ require_once __DIR__ . '/config/config.php';
                     relaxing stay.
                 </p>
 
-                <a href="/views/rooms/index.php">
+                <a class="room-view-button" href="/views/rooms/index.php">
                     View room
                     <span>→</span>
                 </a>
@@ -298,7 +245,7 @@ require_once __DIR__ . '/config/config.php';
                     beautiful views.
                 </p>
 
-                <a href="/views/rooms/index.php">
+                <a class="room-view-button" href="/views/rooms/index.php">
                     View room
                     <span>→</span>
                 </a>
@@ -341,8 +288,8 @@ require_once __DIR__ . '/config/config.php';
                     for special stays.
                 </p>
 
-                <a href="/views/rooms/index.php">
-                    View suite
+                <a class="room-view-button" href="/views/rooms/index.php">
+                    View room
                     <span>→</span>
                 </a>
 

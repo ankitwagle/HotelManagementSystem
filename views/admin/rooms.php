@@ -48,16 +48,16 @@ foreach ($rooms as &$room) {
     foreach ($reservations as $reservation) {
 
         if (
-            in_array($reservation['status'], ['pending', 'confirmed'], true)
+            in_array($reservation['status'], ['pending', 'confirmed', 'approved', 'cancel_requested'], true)
             && $reservation['check_in'] <= $today
-            && $reservation['check_out'] > $today
+            && $reservation['check_out'] >= $today
         ) {
             $currentReservation = $reservation;
             break;
         }
 
         if (
-            in_array($reservation['status'], ['pending', 'confirmed'], true)
+            in_array($reservation['status'], ['pending', 'confirmed', 'approved', 'cancel_requested'], true)
             && $reservation['check_in'] > $today
         ) {
             $nextReservation = $reservation;
@@ -91,7 +91,7 @@ foreach ($rooms as &$room) {
         $room['check_out'] = $nextReservation['check_out'];
 
         $room['availability_info'] =
-            'Available until ' . date('M d, Y', strtotime($nextReservation['check_in']));
+            'Reserved from ' . date('M d, Y', strtotime($nextReservation['check_in'])) . ' to ' . date('M d, Y', strtotime($nextReservation['check_out']));
 
     } else {
 
@@ -278,80 +278,7 @@ unset($room);
 
 <body class="admin-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="color:inherit;text-decoration:none;"
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-        <?php if (isCEO()): ?>
-        <a href="/index.php">Home</a><a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/customers.php">Guests</a><a href="/views/admin/rooms.php">Rooms</a>
-        <a href="/views/admin/reports.php">Reports</a><a href="/views/admin/administrators.php">Administrators</a>
-        <a href="/views/notifications/index.php">Notifications</a><a href="/views/admin/feedback.php">Reviews</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php else: ?>
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/admin/index.php">
-            Dashboard
-        </a>
-
-        <?php if (isOperationalAdmin()): ?><a href="/views/admin/reservations.php">
-            Reservations
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/customers.php">
-            Guests
-        </a>
-
-        <a href="/views/admin/rooms.php">
-            Rooms
-        </a>
-
-        <?php if (isOperationalAdmin()): ?><a href="/views/admin/payments.php">
-            Payments
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/reports.php">
-            Reports
-        </a>
-
-        <a href="/views/admin/feedback.php">
-            Reviews
-        </a>
-
-        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
-
-        <a href="/views/notifications/index.php">
-            Notifications
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a class="nav-cta" href="/logout.php">
-            Logout
-        </a>
-        <?php endif; ?>
-    </nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 
 <main class="admin-page">

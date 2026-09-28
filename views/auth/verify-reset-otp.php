@@ -19,6 +19,10 @@ $success = $_SESSION['password_reset_message'] ?? '';
 unset($_SESSION['password_reset_message']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['resend_password_reset_otp'])) {
         $user = (new User())->findById($resetUserId);
 
@@ -79,6 +83,7 @@ $resetResendRemaining = max(
             <span class="logo-icon">✦</span>
             Luxe<span>Stay</span>
         </a>
+        <div class="site-location">Budhanilkantha, Kathmandu, Nepal</div>
 
         <h1>Verify Password Reset</h1>
         <p>Enter the 6-digit code sent to your email address.</p>
@@ -96,6 +101,7 @@ $resetResendRemaining = max(
         <?php endif; ?>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <label for="otp_code">Verification Code</label>
             <input
                 id="otp_code"
@@ -112,6 +118,7 @@ $resetResendRemaining = max(
         </form>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <input
                 type="hidden"
                 name="resend_password_reset_otp"

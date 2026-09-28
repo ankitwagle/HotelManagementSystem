@@ -1,35 +1,18 @@
 <?php
 
-require_once __DIR__ . '/../models/Otp.php';
 require_once __DIR__ . '/../services/MailService.php';
 
 class OtpController
 {
-    private Otp $otpModel;
+    private const OTP_LIFETIME = 60;
+    private const MAX_ATTEMPTS = 5;
+    private const RESEND_COOLDOWN = 60;
+
     private MailService $mailService;
 
     public function __construct()
     {
-        $this->otpModel = new Otp();
         $this->mailService = new MailService();
-    }
-
-    public function sendPaymentOtp(
-        int $userId,
-        int $reservationId,
-        string $email,
-        string $name
-    ): array {
-
-        return $this->sendOtp(
-            $userId,
-            $reservationId,
-            $email,
-            $name,
-            'Your LuxeStay Payment Verification Code',
-            'LuxeStay Payment Verification',
-            'To continue with your payment, please use the following verification code:'
-        );
     }
 
     public function sendLoginOtp(
@@ -38,31 +21,115 @@ class OtpController
         string $name,
         bool $isResend = false
     ): array {
-
         if ($isResend) {
-            $remaining = $this->getCooldownRemaining(
-                'login_otp_last_sent'
-            );
+            $remaining = $this->getCooldownRemaining('login_otp_last_sent');
 
             if ($remaining > 0) {
                 return [
                     'success' => false,
-                    'message' =>
-                        'Please wait ' . $remaining .
-                        ' seconds before requesting another code.'
+                    'message' => 'Please wait ' . $remaining . ' seconds before requesting another code.'
                 ];
             }
         }
 
-        return $this->sendOtp(
-            $userId,
-            null,
+        $otpCode = $this->generateOtp();
+
+        $this->clearLoginOtpSession();
+        $_SESSION['login_otp_hash'] = password_hash($otpCode, PASSWORD_DEFAULT);
+        $_SESSION['login_otp_user_id'] = $userId;
+        $_SESSION['login_otp_expires'] = time() + self::OTP_LIFETIME;
+        $_SESSION['login_otp_attempts'] = 0;
+
+        $sent = $this->sendEmail(
             $email,
             $name,
             'Your LuxeStay Login Verification Code',
             'LuxeStay Login Verification',
-            'To complete your login, please use the following verification code:'
+            'To complete your login, please use the following verification code:',
+            $otpCode
         );
+
+        if (!$sent) {
+            $this->clearLoginOtpSession();
+            return [
+                'success' => false,
+                'message' => 'Unable to send OTP email.'
+            ];
+        }
+
+        $_SESSION['login_otp_last_sent'] = time();
+
+        return [
+            'success' => true,
+            'message' => 'Verification code sent successfully.'
+        ];
+    }
+
+    public function sendRegistrationOtp(
+        array $registration,
+        bool $isResend = false
+    ): array {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        if ($isResend) {
+            $remaining = $this->getCooldownRemaining('registration_otp_last_sent');
+
+            if ($remaining > 0) {
+                return [
+                    'success' => false,
+                    'message' => 'Please wait ' . $remaining . ' seconds before requesting another code.'
+                ];
+            }
+        }
+
+        if (
+            empty($registration['email'])
+            || empty($registration['name'])
+            || empty($registration['password_hash'])
+        ) {
+            return [
+                'success' => false,
+                'message' => 'Registration information is incomplete.'
+            ];
+        }
+
+        $otpCode = $this->generateOtp();
+
+        $this->clearRegistrationOtpSession();
+
+        $_SESSION['pending_registration'] = $registration;
+        $_SESSION['registration_otp_hash'] = password_hash(
+            $otpCode,
+            PASSWORD_DEFAULT
+        );
+        $_SESSION['registration_otp_expires'] = time() + self::OTP_LIFETIME;
+        $_SESSION['registration_otp_attempts'] = 0;
+
+        $sent = $this->sendEmail(
+            $registration['email'],
+            $registration['name'],
+            'Your LuxeStay Registration Verification Code',
+            'LuxeStay Registration Verification',
+            'To complete your LuxeStay account registration, please use the following verification code:',
+            $otpCode
+        );
+
+        if (!$sent) {
+            $this->clearRegistrationOtpSession();
+            return [
+                'success' => false,
+                'message' => 'Unable to send OTP email.'
+            ];
+        }
+
+        $_SESSION['registration_otp_last_sent'] = time();
+
+        return [
+            'success' => true,
+            'message' => 'Verification code sent successfully.'
+        ];
     }
 
     public function sendPasswordResetOtp(
@@ -71,82 +138,41 @@ class OtpController
         string $name,
         bool $isResend = false
     ): array {
-
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
         if ($isResend) {
-            $remaining = $this->getCooldownRemaining(
-                'password_reset_otp_last_sent'
-            );
+            $remaining = $this->getCooldownRemaining('password_reset_otp_last_sent');
 
             if ($remaining > 0) {
                 return [
                     'success' => false,
-                    'message' =>
-                        'Please wait ' . $remaining .
-                        ' seconds before requesting another code.'
+                    'message' => 'Please wait ' . $remaining . ' seconds before requesting another code.'
                 ];
             }
         }
 
-        $otpCode = (string) random_int(
-            100000,
-            999999
-        );
+        $otpCode = $this->generateOtp();
 
-        unset($_SESSION['password_reset_authorized']);
         $this->clearPasswordResetSession();
+        unset($_SESSION['password_reset_authorized']);
 
-        $_SESSION['password_reset_otp_hash'] =
-            password_hash($otpCode, PASSWORD_DEFAULT);
+        $_SESSION['password_reset_otp_hash'] = password_hash(
+            $otpCode,
+            PASSWORD_DEFAULT
+        );
         $_SESSION['password_reset_user_id'] = $userId;
-        $_SESSION['password_reset_expires'] = time() + 60;
+        $_SESSION['password_reset_expires'] = time() + self::OTP_LIFETIME;
         $_SESSION['password_reset_attempts'] = 0;
 
-        $safeName = htmlspecialchars(
-            $name,
-            ENT_QUOTES,
-            'UTF-8'
-        );
-
-        $body = "
-            <div style='
-                font-family: Arial, sans-serif;
-                line-height: 1.6;
-            '>
-                <h2>LuxeStay Password Reset</h2>
-                <p>Hello {$safeName},</p>
-                <p>To reset your LuxeStay password, please use the following verification code:</p>
-                <div style='
-                    font-size: 32px;
-                    font-weight: bold;
-                    letter-spacing: 8px;
-                    padding: 15px;
-                    background: #f3f4f6;
-                    display: inline-block;
-                    border-radius: 8px;
-                    color: #14213d;
-                '>
-                    {$otpCode}
-                </div>
-                <p>This OTP expires in <strong>60 seconds</strong>.</p>
-                <p>You have a maximum of <strong>5 verification attempts</strong>.</p>
-                <p>Do not share this code with anyone.</p>
-                <br>
-                <p><strong>LuxeStay Hotel</strong></p>
-            </div>
-        ";
-
-        if (!$this->mailService->send(
+        $sent = $this->sendEmail(
             $email,
             $name,
             'Your LuxeStay Password Reset Code',
-            $body
-        )) {
-            $this->clearPasswordResetSession();
+            'LuxeStay Password Reset',
+            'To reset your LuxeStay password, please use the following verification code:',
+            $otpCode
+        );
 
+        if (!$sent) {
+            $this->clearPasswordResetSession();
             return [
                 'success' => false,
                 'message' => 'Unable to send OTP email.'
@@ -161,255 +187,139 @@ class OtpController
         ];
     }
 
-    private function sendOtp(
-        int $userId,
-        ?int $reservationId,
-        string $email,
-        string $name,
-        string $subject,
-        string $heading,
-        string $instruction
-    ): array {
-
-        /*
-         * Generate a cryptographically secure
-         * six-digit OTP.
-         */
-        $otpCode = (string) random_int(
-            100000,
-            999999
-        );
-
-        if ($reservationId === null) {
-            if (session_status() === PHP_SESSION_NONE) {
-                session_start();
-            }
-
-            $this->clearLoginOtpSession();
-
-            $_SESSION['login_otp_hash'] =
-                password_hash($otpCode, PASSWORD_DEFAULT);
-            $_SESSION['login_otp_user_id'] = $userId;
-            $_SESSION['login_otp_expires'] = time() + 60;
-            $_SESSION['login_otp_attempts'] = 0;
-        } else {
-            /*
-             * Store only the hashed OTP in the database.
-             */
-            $saved = $this->otpModel->createOtp(
-                $userId,
-                $reservationId,
-                $otpCode
-            );
-
-            if (!$saved) {
-                return [
-                    'success' => false,
-                    'message' => 'Unable to generate verification code.'
-                ];
-            }
-        }
-
-        $safeName = htmlspecialchars(
-            $name,
-            ENT_QUOTES,
-            'UTF-8'
-        );
-
-        $body = "
-            <div style='
-                font-family: Arial, sans-serif;
-                line-height: 1.6;
-            '>
-
-                <h2>
-                    {$heading}
-                </h2>
-
-                <p>
-                    Hello {$safeName},
-                </p>
-
-                <p>
-                    {$instruction}
-                </p>
-
-                <div style='
-                    font-size: 32px;
-                    font-weight: bold;
-                    letter-spacing: 8px;
-                    padding: 15px;
-                    background: #f3f4f6;
-                    display: inline-block;
-                    border-radius: 8px;
-                    color: #14213d;
-                '>
-                    {$otpCode}
-                </div>
-
-                <p>
-                    This OTP expires in
-                    <strong>60 seconds</strong>.
-                </p>
-
-                <p>
-                    You have a maximum of
-                    <strong>5 verification attempts</strong>.
-                </p>
-
-                <p>
-                    Do not share this code with anyone.
-                </p>
-
-                <br>
-
-                <p>
-                    <strong>LuxeStay Hotel</strong>
-                </p>
-
-            </div>
-        ";
-
-        $sent = $this->mailService->send(
-            $email,
-            $name,
-            $subject,
-            $body
-        );
-
-        if (!$sent) {
-            if ($reservationId === null) {
-                $this->clearLoginOtpSession();
-            }
-
-            return [
-                'success' => false,
-                'message' => 'Unable to send OTP email.'
-            ];
-        }
-
-        if ($reservationId === null) {
-            $_SESSION['login_otp_last_sent'] = time();
-        }
-
-        return [
-            'success' => true,
-            'message' => 'Verification code sent successfully.'
-        ];
-    }
-
-
-    public function verifyPaymentOtp(
-        int $userId,
-        int $reservationId,
-        string $otpCode
-    ): bool {
-
-        return $this->otpModel->verifyOtp(
+    public function verifyLoginOtp(int $userId, string $otpCode): bool
+    {
+        return $this->verifySessionOtp(
+            'login_otp',
             $userId,
-            $reservationId,
-            trim($otpCode)
+            $otpCode,
+            true
         );
     }
 
-    public function verifyLoginOtp(
-        int $userId,
-        string $otpCode
-    ): bool {
-
+    public function verifyRegistrationOtp(string $email, string $otpCode): bool
+    {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
         if (
-            !isset(
-                $_SESSION['login_otp_hash'],
-                $_SESSION['login_otp_user_id'],
-                $_SESSION['login_otp_expires'],
-                $_SESSION['login_otp_attempts']
-            )
-            || (int) $_SESSION['login_otp_user_id'] !== $userId
+            empty($_SESSION['pending_registration'])
+            || strcasecmp(
+                (string) ($_SESSION['pending_registration']['email'] ?? ''),
+                trim($email)
+            ) !== 0
         ) {
             return false;
         }
 
-        if ((int) $_SESSION['login_otp_expires'] < time()) {
-            $this->clearLoginOtpSession();
-            return false;
-        }
-
-        if ((int) $_SESSION['login_otp_attempts'] >= 5) {
-            $this->clearLoginOtpSession();
-            return false;
-        }
-
-        $isValid = password_verify(
-            trim($otpCode),
-            (string) $_SESSION['login_otp_hash']
+        return $this->verifySessionOtp(
+            'registration_otp',
+            null,
+            $otpCode,
+            false
         );
+    }
 
-        if ($isValid) {
-            $this->clearLoginOtpSession();
+    public function verifyPasswordResetOtp(int $userId, string $otpCode): bool
+    {
+        return $this->verifySessionOtp(
+            'password_reset_otp',
+            $userId,
+            $otpCode,
+            true
+        );
+    }
+
+    public function getPendingRegistration(): ?array
+    {
+        $registration = $_SESSION['pending_registration'] ?? null;
+
+        return is_array($registration) ? $registration : null;
+    }
+
+    public function clearRegistrationSession(): void
+    {
+        $this->clearRegistrationOtpSession();
+        unset($_SESSION['registration_otp_last_sent']);
+    }
+
+    private function verifySessionOtp(
+        string $prefix,
+        ?int $userId,
+        string $otpCode,
+        bool $checkUserId
+    ): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $hashKey = $prefix . '_hash';
+        $expiresKey = $prefix . '_expires';
+        $attemptsKey = $prefix . '_attempts';
+        $userKey = $prefix . '_user_id';
+
+        if (
+            empty($_SESSION[$hashKey])
+            || empty($_SESSION[$expiresKey])
+            || !isset($_SESSION[$attemptsKey])
+        ) {
+            return false;
+        }
+
+        if (
+            $checkUserId
+            && (
+                !isset($_SESSION[$userKey])
+                || (int) $_SESSION[$userKey] !== $userId
+            )
+        ) {
+            return false;
+        }
+
+        if ((int) $_SESSION[$expiresKey] < time()) {
+            $this->clearOtpSessionByPrefix($prefix);
+            return false;
+        }
+
+        if ((int) $_SESSION[$attemptsKey] >= self::MAX_ATTEMPTS) {
+            $this->clearOtpSessionByPrefix($prefix);
+            return false;
+        }
+
+        if (password_verify(trim($otpCode), (string) $_SESSION[$hashKey])) {
+            $this->clearOtpSessionByPrefix($prefix);
             return true;
         }
 
-        $_SESSION['login_otp_attempts']++;
+        $_SESSION[$attemptsKey]++;
 
-        if ((int) $_SESSION['login_otp_attempts'] >= 5) {
-            $this->clearLoginOtpSession();
+        if ((int) $_SESSION[$attemptsKey] >= self::MAX_ATTEMPTS) {
+            $this->clearOtpSessionByPrefix($prefix);
         }
 
         return false;
     }
 
-    public function verifyPasswordResetOtp(
-        int $userId,
-        string $otpCode
-    ): bool {
+    private function clearOtpSessionByPrefix(string $prefix): void
+    {
+        unset(
+            $_SESSION[$prefix . '_hash'],
+            $_SESSION[$prefix . '_user_id'],
+            $_SESSION[$prefix . '_expires'],
+            $_SESSION[$prefix . '_attempts']
+        );
+    }
 
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
+    private function clearLoginOtpSession(): void
+    {
+        $this->clearOtpSessionByPrefix('login_otp');
+    }
 
-        if (
-            !isset(
-                $_SESSION['password_reset_otp_hash'],
-                $_SESSION['password_reset_user_id'],
-                $_SESSION['password_reset_expires'],
-                $_SESSION['password_reset_attempts']
-            )
-            || (int) $_SESSION['password_reset_user_id'] !== $userId
-        ) {
-            return false;
-        }
-
-        if ((int) $_SESSION['password_reset_expires'] < time()) {
-            $this->clearPasswordResetSession();
-            return false;
-        }
-
-        if ((int) $_SESSION['password_reset_attempts'] >= 5) {
-            $this->clearPasswordResetSession();
-            return false;
-        }
-
-        if (password_verify(
-            trim($otpCode),
-            (string) $_SESSION['password_reset_otp_hash']
-        )) {
-            $this->clearPasswordResetSession();
-            $_SESSION['password_reset_authorized'] = true;
-            $_SESSION['password_reset_user_id'] = $userId;
-            return true;
-        }
-
-        $_SESSION['password_reset_attempts']++;
-
-        if ((int) $_SESSION['password_reset_attempts'] >= 5) {
-            $this->clearPasswordResetSession();
-        }
-
-        return false;
+    private function clearRegistrationOtpSession(): void
+    {
+        $this->clearOtpSessionByPrefix('registration_otp');
+        unset($_SESSION['pending_registration']);
     }
 
     private function clearPasswordResetSession(): void
@@ -430,18 +340,52 @@ class OtpController
 
         $lastSent = (int) ($_SESSION[$sessionKey] ?? 0);
 
-        return max(0, 60 - (time() - $lastSent));
+        return max(0, self::RESEND_COOLDOWN - (time() - $lastSent));
     }
 
-    private function clearLoginOtpSession(): void
+    private function generateOtp(): string
     {
-        unset(
-            $_SESSION['login_otp_hash'],
-            $_SESSION['login_otp_user_id'],
-            $_SESSION['login_otp_expires'],
-            $_SESSION['login_otp_attempts']
+        return (string) random_int(100000, 999999);
+    }
+
+    private function sendEmail(
+        string $email,
+        string $name,
+        string $subject,
+        string $heading,
+        string $instruction,
+        string $otpCode
+    ): bool {
+        $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+
+        $body = "
+            <div style='font-family: Arial, sans-serif; line-height: 1.6;'>
+                <h2>{$heading}</h2>
+                <p>Hello {$safeName},</p>
+                <p>{$instruction}</p>
+                <div style='
+                    font-size: 32px;
+                    font-weight: bold;
+                    letter-spacing: 8px;
+                    padding: 15px;
+                    background: #f3f4f6;
+                    display: inline-block;
+                    border-radius: 8px;
+                    color: #14213d;
+                '>{$otpCode}</div>
+                <p>This OTP expires in <strong>60 seconds</strong>.</p>
+                <p>You have a maximum of <strong>5 verification attempts</strong>.</p>
+                <p>Do not share this code with anyone.</p>
+                <br>
+                <p><strong>LuxeStay Hotel</strong></p>
+            </div>
+        ";
+
+        return $this->mailService->send(
+            $email,
+            $name,
+            $subject,
+            $body
         );
     }
 }
-
-?>

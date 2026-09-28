@@ -61,38 +61,7 @@ $approvedReviewsStmt = $db->prepare("
 <body class="luxury-rooms customer-ui">
 
 
-<header class="site-header">
-
-    <div class="logo">
-
-        <a href="/index.php" aria-label="LuxeStay home">
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-
-    <nav>
-        <a href="/index.php">Home</a>
-        <a class="active" href="/views/rooms/index.php">Rooms</a>
-
-        <?php if (isAdmin()): ?>
-            <a href="/views/admin/index.php">Dashboard</a>
-            <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php elseif (isLoggedIn() && (($_SESSION['user']['role'] ?? '') === 'guest')): ?>
-            <a href="/views/reservations/index.php">My Reservations</a>
-            <a href="/views/payments/index.php">Payments</a>
-            <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-            <a href="/views/feedback/index.php">Reviews</a>
-            <a href="/views/customers/profile.php">Profile</a>
-            <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php else: ?>
-            <a class="nav-cta" href="/login.php">Login</a>
-        <?php endif; ?>
-    </nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 
 <main>
@@ -156,30 +125,58 @@ $approvedReviewsStmt = $db->prepare("
                 $image = trim((string) ($room['image'] ?? ''));
                 $roomType = (string) $room['room_type'];
                 $roomTypeKey = strtolower($roomType);
-                $fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200&auto=format&fit=crop&q=80';
-                if (str_contains($roomTypeKey, 'presidential')) {
-                    $fallbackImage = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&auto=format&fit=crop&q=80';
-                } elseif (str_contains($roomTypeKey, 'executive')) {
-                    $fallbackImage = 'https://images.unsplash.com/photo-1578898886225-c7c894047899?w=1200&auto=format&fit=crop&q=80';
-                } elseif (str_contains($roomTypeKey, 'deluxe')) {
-                    $fallbackImage = 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1200&auto=format&fit=crop&q=80';
-                } elseif (str_contains($roomTypeKey, 'standard')) {
-                    $fallbackImage = 'https://images.pexels.com/photos/90317/pexels-photo-90317.jpeg?auto=compress&cs=tinysrgb&w=1260';
+                $imageSets = [
+                    'standard room' => [
+                        'https://images.pexels.com/photos/90317/pexels-photo-90317.jpeg?auto=compress&cs=tinysrgb&w=1260',
+                        'https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&auto=format&fit=crop&q=80',
+                    ],
+                    'standard double' => [
+                        'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1587985064135-0366536eab42?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1595576508898-0ad5c879a061?w=1200&auto=format&fit=crop&q=80',
+                    ],
+                    'deluxe ocean view' => [
+                        'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=1200&auto=format&fit=crop&q=80',
+                    ],
+                    'executive suite' => [
+                        'https://images.unsplash.com/photo-1578898886225-c7c894047899?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=1200&auto=format&fit=crop&q=80',
+                    ],
+                    'presidential suite' => [
+                        'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200&auto=format&fit=crop&q=80',
+                        'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=1200&auto=format&fit=crop&q=80',
+                    ],
+                ];
+                $images = $imageSets[$roomTypeKey] ?? ['https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200&auto=format&fit=crop&q=80'];
+                if ($image !== '') {
+                    array_unshift($images, preg_match('#^https?://#i', $image) ? $image : '/' . ltrim($image, '/'));
                 }
-                $imageUrl = $image !== ''
-                    ? (preg_match('#^https?://#i', $image) ? $image : '/' . ltrim($image, '/'))
-                    : $fallbackImage;
+                $images = array_values(array_unique($images));
+                $fallbackImage = $images[0];
                 $approvedReviewsStmt->execute([$roomType]);
                 $roomReviews = $approvedReviewsStmt->fetchAll(PDO::FETCH_ASSOC);
                 ?>
                 <article class="room-card" id="room-type-<?= htmlspecialchars(urlencode($roomType), ENT_QUOTES) ?>">
-                    <div class="room-image">
-                        <img
-                            src="<?= htmlspecialchars($imageUrl, ENT_QUOTES) ?>"
-                            alt="<?= htmlspecialchars($roomType) ?>"
-                            onerror="this.onerror=null;this.src='<?= htmlspecialchars($fallbackImage, ENT_QUOTES) ?>';"
-                            style="width: 100%; height: 100%; object-fit: cover; display: block;"
-                        >
+                    <div class="room-image room-slider" data-slider>
+                        <div class="room-slider-track">
+                            <?php foreach ($images as $imageIndex => $sliderImage): ?>
+                                <img class="room-slide<?= $imageIndex === 0 ? ' is-active' : '' ?>" src="<?= htmlspecialchars($sliderImage, ENT_QUOTES) ?>" alt="<?= htmlspecialchars($roomType) ?> room image <?= $imageIndex + 1 ?>" loading="lazy" onerror="this.style.display='none';">
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if (count($images) > 1): ?>
+                            <button type="button" class="room-slider-btn room-slider-prev" aria-label="Previous <?= htmlspecialchars($roomType) ?> image">‹</button>
+                            <button type="button" class="room-slider-btn room-slider-next" aria-label="Next <?= htmlspecialchars($roomType) ?> image">›</button>
+                            <div class="room-slider-dots" aria-label="<?= htmlspecialchars($roomType) ?> images">
+                                <?php foreach ($images as $imageIndex => $_): ?>
+                                    <button type="button" class="room-slider-dot<?= $imageIndex === 0 ? ' is-active' : '' ?>" data-slide="<?= $imageIndex ?>" aria-label="Show image <?= $imageIndex + 1 ?>"></button>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                         <span class="room-tag"><?= (int) $room['available_count'] > 0 ? 'AVAILABLE' : 'FULL' ?></span>
                     </div>
                     <div class="room-card-body">
@@ -194,7 +191,7 @@ $approvedReviewsStmt = $db->prepare("
                             <span><?= (int) $room['available_count'] ?> of <?= (int) $room['room_count'] ?> available</span>
                         </div>
                         <?php if ((int) $room['available_count'] > 0): ?>
-                            <a class="room-action" href="/reservation.php?room_type=<?= urlencode($room['room_type']) ?>">Reserve This Room Type <span>→</span></a>
+                            <div class="room-actions"><a class="room-action room-reserve-button" href="/reservation.php?room_type=<?= urlencode($room['room_type']) ?>">Reserve This Room Type <span>→</span></a></div>
                         <?php else: ?>
                             <span class="room-action" aria-disabled="true">Currently unavailable</span>
                         <?php endif; ?>
@@ -308,6 +305,36 @@ $approvedReviewsStmt = $db->prepare("
 </footer>
 
 
+
+<style>
+.room-image.room-slider{position:relative;overflow:hidden;height:320px;background:#e9e6df}
+.room-slider-track{height:100%;display:flex;transition:transform .35s ease}
+.room-slide{min-width:100%;width:100%;height:100%;object-fit:cover;display:block}
+.room-slider-btn{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:50%;background:rgba(16,29,47,.72);color:#fff;font-size:28px;line-height:1;cursor:pointer;z-index:3}
+.room-slider-prev{left:14px}.room-slider-next{right:14px}
+.room-slider-dots{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:7px;z-index:3}
+.room-slider-dot{width:8px;height:8px;padding:0;border:1px solid #fff;border-radius:50%;background:rgba(255,255,255,.55);cursor:pointer}.room-slider-dot.is-active{background:#fff}
+.room-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.room-actions .room-action{margin-top:0;flex:1;min-width:190px;text-align:center}
+</style>
+<script>
+document.querySelectorAll('[data-slider]').forEach(function(slider){
+    const track=slider.querySelector('.room-slider-track');
+    const slides=slider.querySelectorAll('.room-slide');
+    const dots=slider.querySelectorAll('.room-slider-dot');
+    let index=0;
+    function show(next){
+        if(!slides.length)return;
+        index=(next+slides.length)%slides.length;
+        track.style.transform='translateX(-'+(index*100)+'%)';
+        slides.forEach((el,i)=>el.classList.toggle('is-active',i===index));
+        dots.forEach((el,i)=>el.classList.toggle('is-active',i===index));
+    }
+    const prev=slider.querySelector('.room-slider-prev'), next=slider.querySelector('.room-slider-next');
+    if(prev)prev.addEventListener('click',()=>show(index-1));
+    if(next)next.addEventListener('click',()=>show(index+1));
+    dots.forEach((dot,i)=>dot.addEventListener('click',()=>show(i)));
+});
+</script>
 </body>
 
 </html>

@@ -31,6 +31,7 @@ class Payment
                 r.guests,
                 r.status AS reservation_status,
                 r.created_at AS reservation_created_at,
+                r.payment_deadline_at,
 
                 u.name AS customer_name,
                 u.email AS customer_email,
@@ -49,10 +50,8 @@ class Payment
             WHERE r.id = ?
               AND r.user_id = ?
               AND r.status = 'confirmed'
-              AND (
-                  r.payment_deadline_at IS NULL
-                  OR r.payment_deadline_at > NOW()
-              )
+              AND r.payment_deadline_at IS NOT NULL
+              AND r.payment_deadline_at > NOW()
 
             LIMIT 1
         ");
@@ -202,10 +201,8 @@ class Payment
             FROM reservations
             WHERE id = ?
               AND status = 'confirmed'
-              AND (
-                  payment_deadline_at IS NULL
-                  OR payment_deadline_at > NOW()
-              )
+              AND payment_deadline_at IS NOT NULL
+              AND payment_deadline_at > NOW()
             LIMIT 1
         ");
         $eligibility->execute([$reservationId]);
@@ -236,12 +233,24 @@ class Payment
             )
         ");
 
-        $stmt->execute([
-            $reservationId,
-            $amount,
-            $paymentMethod,
-            $transactionReference
-        ]);
+        try {
+            $stmt->execute([
+                $reservationId,
+                $amount,
+                $paymentMethod,
+                $transactionReference
+            ]);
+        } catch (PDOException $e) {
+            // A unique reservation/payment constraint protects against
+            // two Stripe callbacks creating two paid records.
+            if ((int) $e->errorInfo[1] === 1062) {
+                $existing = $this->getPaymentByReservation($reservationId);
+                if ($existing) {
+                    return (int) $existing['id'];
+                }
+            }
+            throw $e;
+        }
 
         return (int) $this->db->lastInsertId();
     }

@@ -10,6 +10,10 @@ $error = '';
 $validGenders = ['Male', 'Female', 'Other', 'Prefer not to say'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $userId = (int) ($_POST['user_id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
@@ -112,21 +116,7 @@ $recentAdministrators = count(array_filter(
     <link rel="stylesheet" href="/public/css/ceo-polish.css?v=1">
 </head>
 <body class="admin-ui">
-<header class="site-header">
-    <div class="logo"><a href="/index.php"><span class="logo-icon">✦</span> Luxe<span>Stay</span></a></div>
-    <nav>
-        <a href="/index.php">Home</a>
-        <a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/customers.php">Guests</a>
-        <a href="/views/admin/rooms.php">Rooms</a>
-        <a href="/views/admin/reports.php">Reports</a>
-        <a href="/views/admin/administrators.php">Administrators</a>
-        <a href="/views/notifications/index.php">Notifications</a>
-        <a href="/views/admin/feedback.php">Reviews</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-    </nav>
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 <main class="admin-page administrator-management-page">
     <section class="page-heading administrator-heading administrator-hero">
         <div>
@@ -155,6 +145,7 @@ $recentAdministrators = count(array_filter(
             <span class="section-note">CEO only</span>
         </div>
         <form method="post" class="administrator-form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <input type="hidden" name="action" value="create">
             <label>Name<input name="name" placeholder="e.g. Alex Morgan" required></label>
             <label>Email<input name="email" type="email" placeholder="e.g. alex@luxestay.com" required></label>
@@ -212,6 +203,7 @@ $recentAdministrators = count(array_filter(
                         <?php if ($administrator['role'] === 'admin'): ?>
                             <details><summary>Edit</summary>
                             <form method="post" class="administrator-inline-form">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                 <input type="hidden" name="action" value="update">
                                 <input type="hidden" name="user_id" value="<?= (int) $administrator['id'] ?>">
                                 <input name="name" value="<?= htmlspecialchars($administrator['name']) ?>" required>
@@ -222,6 +214,7 @@ $recentAdministrators = count(array_filter(
                                 <button type="submit">Save</button>
                             </form></details>
                             <form method="post">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                 <input type="hidden" name="action" value="toggle">
                                 <input type="hidden" name="user_id" value="<?= (int) $administrator['id'] ?>">
                                 <input type="hidden" name="active" value="<?= $administrator['deleted_at'] ? '1' : '0' ?>">

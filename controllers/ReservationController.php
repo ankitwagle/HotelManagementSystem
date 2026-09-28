@@ -65,11 +65,37 @@ class ReservationController
             ];
         }
 
-        if ($guests < 1 || $guests > 10) {
+        if ($guests < 1) {
+            return [
+                'success' => false,
+                'message' => 'Please enter at least 1 guest.'
+            ];
+        }
+
+        // Never trust the browser's max attribute. Enforce the room type
+        // capacity again on the server before allocating a physical room.
+        $capacityStmt = $this->reservationModel->getDatabase()->prepare(
+            "SELECT MIN(capacity)
+             FROM rooms
+             WHERE room_type = ?
+               AND status <> 'inactive'"
+        );
+        $capacityStmt->execute([$roomType]);
+        $roomCapacity = (int) $capacityStmt->fetchColumn();
+
+        if ($roomCapacity < 1) {
+            return [
+                'success' => false,
+                'message' => 'The selected room type is not available.'
+            ];
+        }
+
+        if ($guests > $roomCapacity) {
             return [
                 'success' => false,
                 'message' =>
-                    'Please enter a valid number of guests.'
+                    'This room type allows a maximum of ' . $roomCapacity .
+                    ' guest' . ($roomCapacity === 1 ? '' : 's') . '.'
             ];
         }
 
@@ -423,7 +449,22 @@ class ReservationController
         if ($status === 'cancelled') {
             $reservation = $this->reservationModel->getById($reservationId);
             $payment = (new Payment())->getSuccessfulPaidPayment($reservationId);
-            if (!$reservation || $reservation['status'] !== 'pending'
+
+            if (!$reservation) {
+                return [
+                    'success' => false,
+                    'message' => 'Reservation not found.'
+                ];
+            }
+
+            if (empty($reservation['check_in']) || $reservation['check_in'] <= date('Y-m-d')) {
+                return [
+                    'success' => false,
+                    'message' => 'This reservation can no longer be cancelled because the booked date has started or has already passed.'
+                ];
+            }
+
+            if ($reservation['status'] !== 'pending'
                 || ($payment && strtolower(trim((string) $payment['status'])) === 'paid')) {
                 return [
                     'success' => false,

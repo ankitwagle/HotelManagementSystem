@@ -12,7 +12,18 @@ $feedback = new Feedback();
 $message = '';
 $error = '';
 $userId = (int) $_SESSION['user']['id'];
-$fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200&auto=format&fit=crop&q=80';
+$reviewImages = [
+    'Standard Room' => 'https://images.pexels.com/photos/90317/pexels-photo-90317.jpeg?auto=compress&cs=tinysrgb&w=1260',
+    'Standard Double' => 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=1200&auto=format&fit=crop&q=80',
+    'Deluxe Ocean View' => 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1200&auto=format&fit=crop&q=80',
+    'Executive Suite' => 'https://images.unsplash.com/photo-1578898886225-c7c894047899?w=1200&auto=format&fit=crop&q=80',
+    'Presidential Suite' => 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&auto=format&fit=crop&q=80',
+];
+$fallbackImage = $reviewImages['Standard Room'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rating = (int) ($_POST['rating'] ?? 0);
@@ -42,19 +53,7 @@ $approved = $feedback->getApproved();
     <link rel="stylesheet" href="/public/css/customer.css">
 </head>
 <body class="customer-ui">
-<header class="site-header">
-    <div class="logo"><a href="/index.php"><span class="logo-icon">✦</span> Luxe<span>Stay</span></a></div>
-    <nav>
-    <a href="/index.php">Home</a>
-    <a href="/views/rooms/index.php">Rooms</a>
-    <a href="/views/reservations/index.php">My Reservations</a>
-    <a href="/views/payments/index.php">Payments</a>
-    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-    <a href="/views/feedback/index.php">Reviews</a>
-    <a href="/views/customers/profile.php">Profile</a>
-    <a class="nav-cta" href="/logout.php">Logout</a>
-</nav>
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 <main class="welcome reviews-page">
     <p class="eyebrow">YOUR LUXESTAY EXPERIENCE</p>
     <h1>Reviews &amp; Feedback</h1>
@@ -70,7 +69,7 @@ $approved = $feedback->getApproved();
         <?php if ($eligible): ?>
             <div class="review-stay-grid">
                 <?php foreach ($eligible as $item): ?>
-                    <?php $stayImage = trim((string) ($item['image'] ?? '')) ?: $fallbackImage; ?>
+                    <?php $stayImage = trim((string) ($item['image'] ?? '')) ?: ($reviewImages[$item['room_type']] ?? $fallbackImage); ?>
                     <article class="review-stay-card">
                         <img src="<?= htmlspecialchars($stayImage, ENT_QUOTES) ?>" alt="<?= htmlspecialchars($item['room_type']) ?> room" onerror="this.onerror=null;this.src='<?= htmlspecialchars($fallbackImage, ENT_QUOTES) ?>';">
                         <div class="review-card-body">
@@ -78,6 +77,7 @@ $approved = $feedback->getApproved();
                             <h3><?= htmlspecialchars($item['room_type']) ?> · Room <?= htmlspecialchars($item['room_number']) ?></h3>
                             <p><?= htmlspecialchars(date('M d, Y', strtotime($item['check_in']))) ?> – <?= htmlspecialchars(date('M d, Y', strtotime($item['check_out']))) ?></p>
                             <form method="post" class="review-form">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                 <input type="hidden" name="reservation_id" value="<?= (int) $item['id'] ?>">
                                 <label>Rating<select name="rating" required><option value="">Choose rating</option><?php for ($i = 1; $i <= 5; $i++): ?><option value="<?= $i ?>"><?= str_repeat('★', $i) ?> (<?= $i ?>/5)</option><?php endfor; ?></select></label>
                                 <label>Title<input name="title" maxlength="150"></label>

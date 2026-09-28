@@ -1,4 +1,6 @@
-php
+<?php
+require_once __DIR__ . '/../../config/config.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -48,6 +50,12 @@ php
             <span class="logo-icon">✦</span>
             Luxe<span>Stay</span>
         </a>
+       <div
+    class="site-location"
+    style="display:block; width:100%; margin:-18px 0 28px; text-align:center; font-family:Arial, Helvetica, sans-serif; font-size:13px; font-weight:600; line-height:1.4; color:#75684f;"
+>
+    Budhanilkantha, Kathmandu, Nepal
+</div>
 
         <h1>Guest Registration</h1>
 
@@ -65,6 +73,7 @@ php
         <?php endif; ?>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
             <!-- FULL NAME -->
 

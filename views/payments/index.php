@@ -21,6 +21,10 @@ $message = '';
 $messageType = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
 
@@ -94,6 +98,7 @@ $stmt = $db->prepare("
         r.guests,
         r.status,
         r.created_at,
+        r.payment_deadline_at,
 
         rm.room_type AS room_name,
         rm.price
@@ -262,35 +267,7 @@ try {
 
 <body class="customer-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-    <a href="/index.php">Home</a>
-    <a href="/views/rooms/index.php">Rooms</a>
-    <a href="/views/reservations/index.php">My Reservations</a>
-    <a href="/views/payments/index.php">Payments</a>
-    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-    <a href="/views/feedback/index.php">Reviews</a>
-    <a href="/views/customers/profile.php">Profile</a>
-    <a class="nav-cta" href="/logout.php">Logout</a>
-</nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 <main>
 
@@ -476,6 +453,17 @@ try {
                         $isPaid =
                             $payment !== null;
 
+                        $deadline = trim(
+                            (string)($reservation['payment_deadline_at'] ?? '')
+                        );
+
+                        $deadlineTimestamp = $deadline !== ''
+                            ? strtotime($deadline)
+                            : 0;
+
+                        $paymentWindowOpen =
+                            $deadlineTimestamp > time();
+
                         ?>
 
                         <?php if ($isPaid): ?>
@@ -515,9 +503,10 @@ try {
 
                             </div>
 
-                        <?php else: ?>
+                        <?php elseif ($paymentWindowOpen): ?>
 
                             <form method="POST">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                                 <input
                                     type="hidden"
@@ -531,6 +520,9 @@ try {
                                     value="<?= (int) $reservation['id'] ?>"
                                 >
 
+                                <p class="payment-countdown" data-deadline="<?= htmlspecialchars((string) $deadlineTimestamp, ENT_QUOTES) ?>">
+                                    ⏱ Payment deadline: <strong class="payment-countdown-value">Calculating...</strong>
+                                </p>
                                 <button
                                     type="submit"
                                     class="payment-button"
@@ -539,6 +531,12 @@ try {
                                 </button>
 
                             </form>
+
+                        <?php else: ?>
+
+                            <p style="color: #b91c1c; font-weight: 600;">
+                                The 10-minute payment deadline has expired. This reservation can no longer be paid.
+                            </p>
 
                         <?php endif; ?>
 
@@ -596,6 +594,31 @@ try {
 
 </footer>
 
+
+<style>
+.payment-countdown{margin:12px 0 10px;font-weight:700;color:#a16207}.payment-countdown.expired{color:#b91c1c}.payment-button:disabled{opacity:.5;cursor:not-allowed}
+</style>
+<script>
+document.querySelectorAll('.payment-countdown[data-deadline]').forEach(function(box){
+    const deadline=Number(box.dataset.deadline)*1000;
+    const value=box.querySelector('.payment-countdown-value');
+    const form=box.closest('form');
+    const button=form ? form.querySelector('.payment-button') : null;
+    function tick(){
+        const seconds=Math.max(0,Math.floor((deadline-Date.now())/1000));
+        const m=Math.floor(seconds/60), s=seconds%60;
+        if(seconds<=0){
+            value.textContent='Expired (00:00)';
+            box.classList.add('expired');
+            if(button){button.disabled=true;button.textContent='Payment Deadline Expired';}
+            return;
+        }
+        value.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+        setTimeout(tick,1000);
+    }
+    tick();
+});
+</script>
 </body>
 
 </html>

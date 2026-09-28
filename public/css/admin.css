@@ -42,6 +42,46 @@ body.admin-ui > header .logo a > span:last-child {
     color: #b9954b;
 }
 
+
+/* Keep the hotel location directly under the logo without shifting admin navigation. */
+body.admin-ui > header .logo {
+    position: relative;
+    padding-bottom: 18px;
+}
+
+body.admin-ui > header .hotel-location-simple {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    color: #7b8493;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: .2px;
+    white-space: nowrap;
+}
+
+body.admin-ui > header nav a {
+    position: relative;
+}
+
+body.admin-ui > header nav .notification-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #b9954b;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+}
+
 body.admin-ui > header nav {
     display: flex;
     align-items: center;
@@ -725,3 +765,110 @@ body.admin-ui [class*="status-"] {
 .ceo-quick-link b { color:#9a6b24; font-size:13px; }
 @media (max-width:1000px) { .ceo-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .ceo-quick-link-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:640px) { .administrator-hero { padding:25px; } .ceo-kpi-grid,.ceo-quick-link-grid { grid-template-columns:1fr; } }
+
+
+/* Keep the shared site header stable across customer/admin pages. */
+.site-header .site-nav {
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+.site-header .site-nav > a {
+    box-sizing: border-box !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+}
+.site-header .site-nav > a.site-nav-cta,
+.site-header .site-nav > a.nav-cta {
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+
+/* Final admin/CEO header lock: same dimensions on every admin page. */
+body.admin-ui > .site-header {
+    height: 82px !important;
+    min-height: 82px !important;
+    flex-wrap: nowrap !important;
+}
+
+body.admin-ui > .site-header .site-nav {
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+}
+
+body.admin-ui > .site-header .site-nav > a {
+    flex: 0 0 auto !important;
+    min-width: max-content !important;
+    width: auto !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    box-sizing: border-box !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+}
+
+body.admin-ui > .site-header .site-nav > a.site-nav-cta,
+body.admin-ui > .site-header .site-nav > a.nav-cta {
+    min-width: 76px !important;
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+}
+
+/* Match the customer header layout: centered LuxeStay logo/location above navigation. */
+body.admin-ui > .site-header {
+    height: 145px !important;
+    min-height: 145px !important;
+    padding: 18px 5.5% 14px !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+}
+
+body.admin-ui > .site-header .logo {
+    flex-shrink: 0 !important;
+    align-items: center !important;
+    padding-bottom: 0 !important;
+    text-align: center !important;
+}
+
+body.admin-ui > .site-header .site-location {
+    position: static !important;
+    margin-top: 2px !important;
+    color: #7a6a52 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.35px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+}
+
+body.admin-ui > .site-header .site-nav {
+    width: 100% !important;
+    justify-content: center !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    gap: 18px !important;
+}
+
+@media (max-width: 1250px) {
+    body.admin-ui > .site-header .site-nav {
+        gap: 12px !important;
+    }
+
+    body.admin-ui > .site-header .site-nav > a {
+        font-size: 12px !important;
+    }
+}

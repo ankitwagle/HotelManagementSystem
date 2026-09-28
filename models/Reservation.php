@@ -48,7 +48,7 @@ class Reservation
                   SELECT 1
                   FROM reservations r
                   WHERE r.room_id = rm.id
-                    AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+                    AND r.status IN ('pending', 'confirmed', 'approved', 'cancel_requested')
                     AND (
                         (
                             r.status = 'pending'
@@ -57,7 +57,7 @@ class Reservation
                         )
                         OR
                         (
-                            r.status IN ('confirmed', 'cancel_requested')
+                            r.status IN ('confirmed', 'approved', 'cancel_requested')
                             AND EXISTS (
                                 SELECT 1
                                 FROM payments p
@@ -67,7 +67,7 @@ class Reservation
                         )
                         OR
                         (
-                            r.status IN ('confirmed', 'cancel_requested')
+                            r.status IN ('confirmed', 'approved', 'cancel_requested')
                             AND NOT EXISTS (
                                 SELECT 1
                                 FROM payments p
@@ -113,7 +113,7 @@ class Reservation
             SELECT COUNT(*)
             FROM reservations r
             WHERE r.room_id = ?
-              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND r.status IN ('pending', 'confirmed', 'approved', 'cancel_requested')
               AND (
                   (
                       r.status = 'pending'
@@ -122,7 +122,7 @@ class Reservation
                   )
                   OR
                   (
-                      r.status IN ('confirmed', 'cancel_requested')
+                      r.status IN ('confirmed', 'approved', 'cancel_requested')
                       AND EXISTS (
                           SELECT 1
                           FROM payments p
@@ -132,7 +132,7 @@ class Reservation
                   )
                   OR
                   (
-                      r.status IN ('confirmed', 'cancel_requested')
+                      r.status IN ('confirmed', 'approved', 'cancel_requested')
                       AND NOT EXISTS (
                           SELECT 1
                           FROM payments p
@@ -269,7 +269,8 @@ class Reservation
                 cancellation_requested_at = NOW()
             WHERE id = ?
               AND user_id = ?
-              AND status IN ('pending', 'confirmed')
+              AND status IN ('pending', 'confirmed', 'approved')
+              AND check_in > CURDATE()
         ");
 
         $stmt->execute([
@@ -293,7 +294,8 @@ class Reservation
                 u.phone AS customer_phone,
                 rm.room_number,
                 rm.room_type AS room_name,
-                rm.price AS room_price
+                rm.price AS room_price,
+                rm.price AS price
             FROM reservations r
             INNER JOIN users u ON u.id = r.user_id
             INNER JOIN rooms rm ON rm.id = r.room_id
@@ -545,7 +547,7 @@ class Reservation
             SELECT COUNT(DISTINCT r.room_id)
             FROM reservations r
             WHERE r.room_id IN ($inClause)
-              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND r.status IN ('pending', 'confirmed', 'approved', 'cancel_requested')
               AND EXISTS (
                   SELECT 1 FROM payments p
                   WHERE p.reservation_id = r.id
@@ -563,7 +565,7 @@ class Reservation
             SELECT COUNT(DISTINCT r.room_id)
             FROM reservations r
             WHERE r.room_id IN ($inClause)
-              AND r.status IN ('pending', 'confirmed', 'cancel_requested')
+              AND r.status IN ('pending', 'confirmed', 'approved', 'cancel_requested')
               AND NOT EXISTS (
                   SELECT 1 FROM payments p
                   WHERE p.reservation_id = r.id
@@ -577,7 +579,7 @@ class Reservation
                   )
                   OR
                   (
-                      r.status IN ('confirmed', 'cancel_requested')
+                      r.status IN ('confirmed', 'approved', 'cancel_requested')
                       AND r.payment_deadline_at IS NOT NULL
                       AND r.payment_deadline_at > NOW()
                   )

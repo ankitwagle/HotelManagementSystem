@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/controllers/AuthController.php';
+require_once __DIR__ . '/controllers/OtpController.php';
 
 if (isLoggedIn()) {
     header('Location: index.php');
@@ -9,6 +10,10 @@ if (isLoggedIn()) {
 }
 
 $error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -116,22 +121,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $controller = new AuthController();
 
-        $result = $controller->register(
-            $name,
-            $email,
-            $phone,
-            $address,
-            $password,
-            $gender !== '' ? $gender : null
-        );
+        if ($controller->emailExists($email)) {
+            $error = 'An account with this email already exists.';
+        } else {
+            $registration = [
+                'name' => $name,
+                'email' => $email,
+                'phone' => $phone,
+                'address' => $address,
+                'gender' => $gender !== '' ? $gender : null,
+                // Store only the password hash in the session, never the plaintext password.
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            ];
 
-        if ($result['success']) {
+            $otpResult = (new OtpController())->sendRegistrationOtp($registration);
 
-            header('Location: index.php');
-            exit;
+            if ($otpResult['success']) {
+                header('Location: /views/auth/verify-registration-otp.php');
+                exit;
+            }
+
+            $error = $otpResult['message'];
         }
-
-        $error = $result['message'];
     }
 }
 

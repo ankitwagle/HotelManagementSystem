@@ -10,6 +10,10 @@ if (session_status() === PHP_SESSION_NONE) {
 requireOperationalAdmin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $reservationId = (int) ($_POST['reservation_id'] ?? 0);
     $action = $_POST['action'] ?? '';
@@ -562,7 +566,7 @@ unset($_SESSION['reservation_message']);
 
                         <td>
 
-                            <?php if ($status === 'pending'): ?>
+                            <?php if ($status === 'pending' && !empty($reservation['check_in']) && $reservation['check_in'] > date('Y-m-d')): ?>
 
                                 <div class="action-buttons">
 
@@ -571,6 +575,7 @@ unset($_SESSION['reservation_message']);
                                         action="reservations.php"
                                         onsubmit="return confirm('Approve this reservation?');"
                                     >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                                         <input
                                             type="hidden"
@@ -598,6 +603,7 @@ unset($_SESSION['reservation_message']);
                                         action="reservations.php"
                                         onsubmit="return confirm('Cancel this reservation?');"
                                     >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                                         <input
                                             type="hidden"
@@ -622,6 +628,12 @@ unset($_SESSION['reservation_message']);
 
                                 </div>
 
+                            <?php elseif ($status === 'pending'): ?>
+
+                                <span class="action-complete">
+                                    Cancellation closed (stay started)
+                                </span>
+
                             <?php elseif ($status === 'confirmed'): ?>
 
                                 <span class="action-complete">
@@ -635,6 +647,7 @@ unset($_SESSION['reservation_message']);
                                     action="reservations.php"
                                     onsubmit="return confirm('Approve this cancellation and process any Stripe refund?');"
                                 >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                     <input type="hidden" name="reservation_id" value="<?= (int) $reservation['id'] ?>">
                                     <input type="hidden" name="action" value="approve_cancellation">
                                     <button type="submit" class="btn btn-cancel">

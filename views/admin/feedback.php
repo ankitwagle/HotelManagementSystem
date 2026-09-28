@@ -9,6 +9,10 @@ $search = trim($_GET['search'] ?? '');
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($feedback->setStatus((int) ($_POST['id'] ?? 0), $_POST['status'] ?? '')) {
         $message = 'Review status updated.';
     } else {
@@ -29,37 +33,7 @@ $summary = $feedback->getSummary();
     <link rel="stylesheet" href="/public/css/admin.css">
 </head>
 <body class="admin-ui">
-<header class="site-header">
-    <div class="logo"><a href="/index.php"><span class="logo-icon">✦</span> Luxe<span>Stay</span></a></div>
-    <nav>
-        <?php if (isCEO()): ?>
-        <a href="/index.php">Home</a>
-        <a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/customers.php">Guests</a>
-        <a href="/views/admin/rooms.php">Rooms</a>
-        <a href="/views/admin/reports.php">Reports</a>
-        <a href="/views/admin/administrators.php">Administrators</a>
-        <a href="/views/notifications/index.php">Notifications</a>
-        <a href="/views/admin/feedback.php">Reviews</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php else: ?>
-        <a href="/index.php">Home</a>
-        <a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/rooms.php">Rooms</a>
-        <?php if (isOperationalAdmin()): ?>
-            <a href="/views/admin/reservations.php">Reservations</a>
-            <a href="/views/admin/payments.php">Payments</a>
-        <?php endif; ?>
-        <a href="/views/admin/reports.php">Reports</a>
-        <a href="/views/notifications/index.php">Notifications</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="active" href="/views/admin/feedback.php">Reviews</a>
-        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php endif; ?>
-    </nav>
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 <main class="admin-page review-admin-page">
     <div class="page-heading">
         <div><p class="eyebrow">GUEST EXPERIENCE</p><h1>Review Moderation</h1><p>Review, approve, and manage customer feedback.</p></div>
@@ -103,12 +77,14 @@ $summary = $feedback->getSummary();
                         <td>
                             <?php if ($review['status'] === 'pending'): ?>
                                 <form method="post" class="moderation-actions">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                     <input type="hidden" name="id" value="<?= (int) $review['id'] ?>">
                                     <button type="submit" name="status" value="approved">Approve</button>
                                     <button type="submit" name="status" value="rejected" class="moderation-reject">Reject</button>
                                 </form>
                             <?php else: ?>
                                 <form method="post" class="moderation-form">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                                     <input type="hidden" name="id" value="<?= (int) $review['id'] ?>">
                                     <select name="status"><option value="approved" <?= $review['status'] === 'approved' ? 'selected' : '' ?>>Approved</option><option value="rejected" <?= $review['status'] === 'rejected' ? 'selected' : '' ?>>Rejected</option><option value="pending">Pending</option></select>
                                     <button type="submit">Save</button>

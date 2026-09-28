@@ -68,6 +68,38 @@ class StripeController
             }
 
             /*
+             * The payment window is exactly 10 minutes from the
+             * reservation confirmation. Never create a Stripe
+             * Checkout Session after that deadline.
+             */
+            $paymentDeadline = trim(
+                (string)($reservation['payment_deadline_at'] ?? '')
+            );
+
+            if ($paymentDeadline === '') {
+                return [
+                    'success' => false,
+                    'message' => 'The 10-minute payment window is not available for this reservation.'
+                ];
+            }
+
+            try {
+                $deadlineTimestamp = (new DateTime($paymentDeadline))->getTimestamp();
+            } catch (Exception $e) {
+                return [
+                    'success' => false,
+                    'message' => 'The payment deadline could not be verified.'
+                ];
+            }
+
+            if ($deadlineTimestamp <= time()) {
+                return [
+                    'success' => false,
+                    'message' => 'The 10-minute payment deadline has expired. Stripe payment cannot be started.'
+                ];
+            }
+
+            /*
              * Calculate number of nights.
              */
             $checkIn = new DateTime(

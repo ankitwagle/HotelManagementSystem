@@ -412,3 +412,623 @@ body.customer-ui > header {
     top: 0;
     z-index: 1000;
 }
+
+/* =========================================================
+   ROOMS: CLEAR COUNTS + STABLE ROOM ACTIONS
+   Scoped to the rooms page so other pages are unaffected.
+   ========================================================= */
+body.luxury-rooms .room-card-top {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* Keep the full price visible even when the card becomes very narrow. */
+body.luxury-rooms .room-price {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 4px;
+    color: #b9954b;
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+body.luxury-rooms .room-price small {
+    color: #89909b;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Availability is information, not a highlighted panel. */
+body.luxury-rooms .room-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 12px 0;
+    margin: 6px 0 18px;
+}
+
+body.luxury-rooms .room-count-highlight {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #687282;
+    white-space: normal;
+}
+
+body.luxury-rooms .room-count-label {
+    color: #687282;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 1px;
+}
+
+body.luxury-rooms .room-count-highlight strong {
+    color: #101d2f;
+    font-size: 16px;
+    line-height: 1.2;
+    font-weight: 900;
+}
+
+body.luxury-rooms .room-count-highlight .room-count-available {
+    color: #b9954b;
+}
+
+body.luxury-rooms .room-count-total {
+    color: #687282;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+body.luxury-rooms .room-count-divider {
+    color: #b8bec7;
+    margin: 0 2px;
+}
+
+body.luxury-rooms .room-capacity {
+    color: #687282;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+/* Stack actions so a second button can never peek beside View Room. */
+body.luxury-rooms .room-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+body.luxury-rooms .room-actions .room-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 11px 15px;
+    border: 1px solid #2563eb;
+    border-radius: 999px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: .15px;
+    text-align: center;
+    text-decoration: none;
+    transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+/* View Room is the clearly recognizable blue action. */
+body.luxury-rooms .room-actions .room-view-action {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+
+body.luxury-rooms .room-actions .room-view-action:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 7px 18px rgba(37,99,235,.20);
+}
+
+/* Keep Reserve available, but never let it appear as a black sliver beside View Room. */
+body.luxury-rooms .room-actions .room-action:last-child {
+    background: #101d2f;
+    border-color: #101d2f;
+    color: #fff;
+}
+
+body.luxury-rooms .room-actions .room-action:last-child:hover {
+    background: #233a54;
+    border-color: #233a54;
+}
+
+/* =========================================================
+   RESERVATION PAGE: POLISHED, PAGE-SCOPED DESIGN
+   These rules intentionally do not modify shared .auth-card styles.
+   ========================================================= */
+body.reservation-page {
+    background: #f7f3ec;
+}
+
+body.reservation-page .reservation-shell {
+    min-height: calc(100vh - 82px);
+    padding: 58px 5% 80px;
+}
+
+body.reservation-page .reservation-panel {
+    width: min(1080px, 100%);
+    margin: 0 auto;
+    overflow: hidden;
+    background: #fffdf9;
+    border: 1px solid rgba(16,29,47,.10);
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(16,29,47,.10);
+}
+
+body.reservation-page .reservation-heading {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 40px;
+    align-items: center;
+    padding: 48px 52px;
+    background: #101d2f;
+    color: #fff;
+}
+
+body.reservation-page .reservation-heading .eyebrow {
+    color: #d8bc7a;
+}
+
+body.reservation-page .reservation-heading h1 {
+    margin: 0;
+    color: #fff;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(38px, 5vw, 58px);
+    line-height: 1.05;
+    letter-spacing: -1.5px;
+}
+
+body.reservation-page .reservation-heading h1 em {
+    color: #d8bc7a;
+    font-style: italic;
+}
+
+body.reservation-page .reservation-intro {
+    max-width: 620px;
+    margin: 17px 0 0;
+    color: rgba(255,255,255,.72);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+body.reservation-page .reservation-room-summary {
+    display: grid;
+    gap: 6px;
+    padding: 22px;
+    border: 1px solid rgba(216,188,122,.35);
+    border-radius: 16px;
+    background: rgba(255,255,255,.055);
+}
+
+body.reservation-page .reservation-summary-label {
+    color: #d8bc7a;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1.6px;
+}
+
+body.reservation-page .reservation-room-summary strong {
+    color: #fff;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 23px;
+}
+
+body.reservation-page .reservation-room-summary > span:not(.reservation-summary-label) {
+    color: rgba(255,255,255,.72);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+body.reservation-page .reservation-room-summary small {
+    font-size: 10px;
+}
+
+body.reservation-page .reservation-form {
+    margin: 0;
+    padding: 38px 52px 34px;
+}
+
+body.reservation-page .reservation-form-section + .reservation-form-section {
+    margin-top: 34px;
+    padding-top: 34px;
+    border-top: 1px solid rgba(16,29,47,.09);
+}
+
+body.reservation-page .reservation-section-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 22px;
+}
+
+body.reservation-page .reservation-section-heading > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #101d2f;
+    color: #d8bc7a;
+    font-size: 11px;
+    font-weight: 900;
+}
+
+body.reservation-page .reservation-section-heading strong {
+    display: block;
+    color: #101d2f;
+    font-size: 16px;
+}
+
+body.reservation-page .reservation-section-heading small {
+    display: block;
+    margin-top: 2px;
+    color: #7a8492;
+    font-size: 11px;
+}
+
+body.reservation-page .reservation-fields-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+body.reservation-page .reservation-field {
+    min-width: 0;
+}
+
+body.reservation-page .reservation-field.full-width {
+    margin-bottom: 20px;
+}
+
+body.reservation-page .reservation-field label {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 8px;
+    color: #25344a;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: .15px;
+}
+
+body.reservation-page .reservation-field label span {
+    color: #9299a4;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+body.reservation-page .reservation-field input,
+body.reservation-page .reservation-field textarea {
+    width: 100%;
+    min-height: 50px;
+    padding: 13px 14px;
+    border: 1px solid #d9dfe8;
+    border-radius: 10px;
+    background: #fff;
+    color: #101d2f;
+    font-size: 14px;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+body.reservation-page .reservation-field textarea {
+    min-height: 122px;
+    resize: vertical;
+}
+
+body.reservation-page .reservation-field input:focus,
+body.reservation-page .reservation-field textarea:focus {
+    border-color: #b9954b;
+    outline: 0;
+    box-shadow: 0 0 0 3px rgba(185,149,75,.14);
+}
+
+body.reservation-page .reservation-field > small {
+    display: block;
+    margin-top: 6px;
+    color: #89919e;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+body.reservation-page .reservation-readonly {
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 12px 14px;
+    border: 1px solid #d9dfe8;
+    border-radius: 10px;
+    background: #f7f3ec;
+    color: #101d2f;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+body.reservation-page .reservation-selected-mark {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: #e9f3eb;
+    color: #376a45;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+}
+
+body.reservation-page .reservation-form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 25px;
+    margin-top: 36px;
+    padding-top: 28px;
+    border-top: 1px solid rgba(16,29,47,.09);
+}
+
+body.reservation-page .reservation-security {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+body.reservation-page .reservation-security > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #e9f3eb;
+    color: #376a45;
+    font-weight: 900;
+}
+
+body.reservation-page .reservation-security strong,
+body.reservation-page .reservation-security small {
+    display: block;
+}
+
+body.reservation-page .reservation-security strong {
+    color: #25344a;
+    font-size: 11px;
+}
+
+body.reservation-page .reservation-security small {
+    margin-top: 2px;
+    color: #89919e;
+    font-size: 10px;
+}
+
+body.reservation-page .reservation-submit {
+    width: auto;
+    min-width: 230px;
+    min-height: 50px;
+    margin: 0;
+    padding: 13px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: #101d2f;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(16,29,47,.16);
+}
+
+body.reservation-page .reservation-submit:hover {
+    background: #233a54;
+    transform: translateY(-1px);
+}
+
+body.reservation-page .reservation-submit span {
+    color: #d8bc7a;
+    margin-left: 7px;
+}
+
+body.reservation-page .reservation-message {
+    margin: 30px 52px 0;
+}
+
+body.reservation-page .reservation-back {
+    padding: 0 52px 34px;
+}
+
+body.reservation-page .reservation-back a {
+    color: #687282;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+body.reservation-page .reservation-back a:hover {
+    color: #101d2f;
+}
+
+@media (max-width: 800px) {
+    body.luxury-rooms .room-meta {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    body.luxury-rooms .room-actions {
+        grid-template-columns: 1fr;
+    }
+
+    body.reservation-page .reservation-shell {
+        padding: 25px 16px 50px;
+    }
+
+    body.reservation-page .reservation-heading {
+        grid-template-columns: 1fr;
+        padding: 34px 26px;
+    }
+
+    body.reservation-page .reservation-form {
+        padding: 30px 26px;
+    }
+
+    body.reservation-page .reservation-fields-grid {
+        grid-template-columns: 1fr;
+    }
+
+    body.reservation-page .reservation-form-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    body.reservation-page .reservation-submit {
+        width: 100%;
+    }
+
+    body.reservation-page .reservation-message {
+        margin-left: 26px;
+        margin-right: 26px;
+    }
+
+    body.reservation-page .reservation-back {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+}
+
+
+/* =========================================================
+   FINAL ROOM-PAGE OVERRIDES
+   Only the requested room-card details are controlled here.
+   ========================================================= */
+body.luxury-rooms .room-card-top {
+    display: block;
+    min-width: 0;
+}
+
+body.luxury-rooms .room-card-top h2 {
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+}
+
+body.luxury-rooms .room-price {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 10px;
+    color: #b9954b;
+    font-size: 17px;
+    font-weight: 900;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+body.luxury-rooms .room-price small {
+    display: inline;
+    color: #89909b;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+body.luxury-rooms .room-meta {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+}
+
+body.luxury-rooms .room-meta > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+body.luxury-rooms .room-actions {
+    display: block;
+    margin-top: 16px;
+}
+
+body.luxury-rooms .room-actions .room-action,
+body.luxury-rooms .room-actions .room-reserve-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 12px 18px;
+    border: 1px solid #2563eb;
+    border-radius: 999px;
+    background: #2563eb;
+    color: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+body.luxury-rooms .room-actions .room-action:hover,
+body.luxury-rooms .room-actions .room-reserve-button:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 7px 18px rgba(37,99,235,.20);
+}
+
+body.luxury-rooms .room-actions .room-action span,
+body.luxury-rooms .room-actions .room-reserve-button span {
+    margin-left: 8px;
+}
+
+/* Keep the reservation page design isolated from room-card rules. */
+body.reservation-page .reservation-shell,
+body.reservation-page .reservation-panel,
+body.reservation-page .reservation-heading,
+body.reservation-page .reservation-form,
+body.reservation-page .reservation-submit {
+    box-sizing: border-box;
+}
+
+@media (max-width: 800px) {
+    body.luxury-rooms .room-meta {
+        flex-wrap: wrap;
+    }
+}

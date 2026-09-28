@@ -9,6 +9,10 @@ $error = '';
 $statuses = ['available', 'maintenance', 'inactive'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $id = (int) ($_POST['id'] ?? 0);
     $roomNumber = trim($_POST['room_number'] ?? '');
@@ -101,7 +105,7 @@ $summary = $db->query("
         )), 0) AS available_rooms
     FROM rooms
 ")->fetch(PDO::FETCH_ASSOC);
-$fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200&auto=format&fit=crop&q=80';
+$fallbackImage = '/public/images/rooms/deluxe-1.svg';
 ?>
 <!doctype html>
 <html lang="en">
@@ -131,6 +135,7 @@ $fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w
     <section class="table-container room-form-card" id="add-room">
         <div class="section-heading"><div><p class="eyebrow">ROOM INVENTORY</p><h2>Add New Room</h2></div><p>Room types remain flexible for future suites and categories.</p></div>
         <form method="post" class="room-form">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <input type="hidden" name="action" value="create">
             <label>Room Number<input name="room_number" placeholder="e.g. 503" required></label>
             <label>Room Type<input name="room_type" placeholder="e.g. VVIP or Royal Suite" required></label>
@@ -165,6 +170,7 @@ $fallbackImage = 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?w
                 <td><?= htmlspecialchars($room['created_at'] ?? '') ?></td>
                 <td><a class="button-small" href="/views/rooms/index.php#room-type-<?= urlencode($room['room_type']) ?>">View</a> <details class="inline-edit"><summary class="button-small">Edit</summary>
             <form method="post">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
                 <input type="hidden" name="action" value="update">
                 <input type="hidden" name="id" value="<?= (int) $room['id'] ?>">
                 <input name="room_number" value="<?= htmlspecialchars($room['room_number']) ?>" required>

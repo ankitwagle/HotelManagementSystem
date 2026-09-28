@@ -8,6 +8,10 @@ $message = '';
 $email = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
 
     if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -49,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <span class="logo-icon">✦</span>
             Luxe<span>Stay</span>
         </a>
+        <div class="site-location">Budhanilkantha, Kathmandu, Nepal</div>
 
         <h1>Forgot Password?</h1>
         <p>Enter your email address to reset your LuxeStay password.</p>
@@ -60,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <label for="email">Email Address</label>
             <input
                 id="email"

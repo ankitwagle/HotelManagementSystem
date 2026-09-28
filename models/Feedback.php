@@ -15,7 +15,7 @@ class Feedback
     {
         $stmt = $this->db->prepare("
             SELECT r.id, r.room_id, r.check_in, r.check_out,
-                   rm.room_type, rm.room_number, rm.image
+                   rm.room_type, rm.room_number, rm.image, rm.price
             FROM reservations r
             INNER JOIN rooms rm ON rm.id = r.room_id
             INNER JOIN payments p ON p.reservation_id = r.id

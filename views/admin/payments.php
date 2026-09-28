@@ -234,59 +234,6 @@ try {
 
 /*
 |--------------------------------------------------------------------------
-| Monthly Revenue Chart Data
-|--------------------------------------------------------------------------
-|
-| Only successful payments are included.
-|
-*/
-
-$chartLabels = [];
-$chartValues = [];
-
-try {
-
-    $stmt = $db->query("
-        SELECT
-            DATE_FORMAT(paid_at, '%Y-%m') AS payment_month,
-            COALESCE(SUM(amount), 0) AS monthly_revenue
-        FROM payments
-        WHERE status = 'paid'
-          AND paid_at IS NOT NULL
-        GROUP BY DATE_FORMAT(paid_at, '%Y-%m')
-        ORDER BY payment_month ASC
-    ");
-
-    $monthlyRevenue =
-        $stmt->fetchAll(
-            PDO::FETCH_ASSOC
-        );
-
-    foreach ($monthlyRevenue as $row) {
-
-        $date = DateTime::createFromFormat(
-            'Y-m',
-            $row['payment_month']
-        );
-
-        $chartLabels[] =
-            $date
-            ? $date->format('M Y')
-            : $row['payment_month'];
-
-        $chartValues[] =
-            (float) $row['monthly_revenue'];
-    }
-
-} catch (PDOException $e) {
-
-    $chartLabels = [];
-    $chartValues = [];
-}
-
-
-/*
-|--------------------------------------------------------------------------
 | Refund Requests
 |--------------------------------------------------------------------------
 */
@@ -339,11 +286,6 @@ try {
     rel="stylesheet"
     href="../../public/css/admin.css"
 >
-
-<!-- Highcharts -->
-<script
-    src="https://code.highcharts.com/highcharts.js"
-></script>
 
 <style>
 
@@ -425,45 +367,6 @@ try {
 
     .pending-section {
         margin-top: 35px;
-    }
-
-    .chart-section {
-        margin-top: 35px;
-    }
-
-    .chart-button {
-        display: inline-block;
-        padding: 12px 20px;
-        border: 0;
-        border-radius: 8px;
-        background: #14213d;
-        color: #ffffff;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
-    .chart-button:hover {
-        background: #0f172a;
-    }
-
-    .chart-panel {
-        display: none;
-        margin-top: 20px;
-        padding: 20px;
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 12px;
-        box-shadow:
-            0 8px 25px rgba(15, 23, 42, 0.06);
-    }
-
-    .chart-panel.open {
-        display: block;
-    }
-
-    #paymentRevenueChart {
-        width: 100%;
-        height: 420px;
     }
 
     .empty-state {
@@ -1015,45 +918,6 @@ try {
 </section>
 
 
-<!-- CHART -->
-
-<section class="welcome chart-section">
-
-    <p class="eyebrow">
-        REVENUE ANALYTICS
-    </p>
-
-    <h2>
-        Payment Revenue Chart
-    </h2>
-
-    <p>
-        The chart is hidden by default.
-        Click the button below to view actual
-        successful payment revenue by month.
-    </p>
-
-    <button
-        type="button"
-        id="checkChartButton"
-        class="chart-button"
-    >
-        Check Chart
-    </button>
-
-
-    <div
-        id="chartPanel"
-        class="chart-panel"
-    >
-
-        <div id="paymentRevenueChart"></div>
-
-    </div>
-
-</section>
-
-
 </main>
 
 <footer>
@@ -1074,144 +938,7 @@ try {
 
 </footer>
 
-<script>
 
-    const chartButton =
-        document.getElementById(
-            'checkChartButton'
-        );
-
-    const chartPanel =
-        document.getElementById(
-            'chartPanel'
-        );
-
-    let chartLoaded = false;
-
-
-    chartButton.addEventListener(
-        'click',
-        function () {
-
-            const isOpen =
-                chartPanel.classList.contains(
-                    'open'
-                );
-
-            if (isOpen) {
-
-                chartPanel.classList.remove(
-                    'open'
-                );
-
-                chartButton.textContent =
-                    'Check Chart';
-
-                return;
-            }
-
-
-            chartPanel.classList.add(
-                'open'
-            );
-
-            chartButton.textContent =
-                'Hide Chart';
-
-
-            if (chartLoaded) {
-                return;
-            }
-
-
-            const chartLabels =
-                <?= json_encode(
-                    $chartLabels,
-                    JSON_HEX_TAG |
-                    JSON_HEX_APOS |
-                    JSON_HEX_AMP |
-                    JSON_HEX_QUOT
-                ) ?>;
-
-            const chartValues =
-                <?= json_encode(
-                    $chartValues
-                ) ?>;
-
-
-            Highcharts.chart(
-                'paymentRevenueChart',
-                {
-
-                    chart: {
-                        type: 'line'
-                    },
-
-                    title: {
-                        text: 'Monthly Payment Revenue'
-                    },
-
-                    subtitle: {
-                        text:
-                            'Successful payments recorded by LuxeStay'
-                    },
-
-                    xAxis: {
-
-                        categories:
-                            chartLabels,
-
-                        title: {
-                            text: 'Month'
-                        }
-
-                    },
-
-                    yAxis: {
-
-                        min: 0,
-
-                        title: {
-                            text: 'Revenue (USD)'
-                        }
-
-                    },
-
-                    tooltip: {
-
-                        valuePrefix: '$',
-
-                        valueDecimals: 2
-
-                    },
-
-                    series: [
-
-                        {
-
-                            name:
-                                'Paid Revenue',
-
-                            data:
-                                chartValues
-
-                        }
-
-                    ],
-
-                    credits: {
-                        enabled: false
-                    }
-
-                }
-            );
-
-            chartLoaded = true;
-
-        }
-    );
-
-</script>
 
 </body>
 

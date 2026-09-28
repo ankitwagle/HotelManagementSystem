@@ -53,6 +53,41 @@ class User
         return $user ?: null;
     }
 
+
+    public function createWithPasswordHash(
+        string $name,
+        string $email,
+        string $phone,
+        string $address,
+        string $passwordHash,
+        ?string $gender = null
+    ): int {
+        $stmt = $this->db->prepare("
+            INSERT INTO users
+            (
+                name,
+                email,
+                phone,
+                address,
+                gender,
+                password,
+                role
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'guest')
+        ");
+
+        $stmt->execute([
+            $name,
+            $email,
+            $phone,
+            $address,
+            $gender,
+            $passwordHash
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
+
     public function updatePassword(
         int $userId,
         string $hashedPassword

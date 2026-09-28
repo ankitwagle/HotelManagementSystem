@@ -325,30 +325,7 @@ $invoiceNumber = 'LUXE-' . str_pad(
 
 <body class="customer-ui">
 
-<header>
-
-    <div class="logo">
-        <a
-            href="/index.php"
-            style="color: inherit; text-decoration: none;"
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-    </div>
-
-    <nav>
-    <a href="/index.php">Home</a>
-    <a href="/views/rooms/index.php">Rooms</a>
-    <a href="/views/reservations/index.php">My Reservations</a>
-    <a href="/views/payments/index.php">Payments</a>
-    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-    <a href="/views/feedback/index.php">Reviews</a>
-    <a href="/views/customers/profile.php">Profile</a>
-    <a class="nav-cta" href="/logout.php">Logout</a>
-</nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 
 <main>

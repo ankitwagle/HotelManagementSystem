@@ -20,6 +20,9 @@ SET time_zone = "+00:00";
 --
 -- Database: `hotel_management_new`
 --
+-- FINAL DATABASE SCHEMA
+-- OTPs are stored in PHP session only; no OTP table is required.
+--
 
 -- --------------------------------------------------------
 
@@ -61,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `notifications` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `notifications`
@@ -104,47 +107,6 @@ INSERT INTO `notifications` (`id`, `user_id`, `title`, `message`, `is_read`, `cr
 
 -- --------------------------------------------------------
 
---
--- Table structure for table `otps`
---
-
-DROP TABLE IF EXISTS `otps`;
-CREATE TABLE IF NOT EXISTS `otps` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `user_id` int NOT NULL,
-  `reservation_id` int NULL,
-  `otp_code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `expires_at` datetime NOT NULL,
-  `is_used` tinyint(1) NOT NULL DEFAULT '0',
-  `attempts` tinyint UNSIGNED NOT NULL DEFAULT '0',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `user_id` (`user_id`),
-  KEY `reservation_id` (`reservation_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=40 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `otps`
---
-
-INSERT INTO `otps` (`id`, `user_id`, `reservation_id`, `otp_code`, `expires_at`, `is_used`, `attempts`, `created_at`) VALUES
-(2, 2, 13, '936600', '2026-09-08 19:59:14', 0, 0, '2026-09-08 14:04:14'),
-(3, 6, 14, '884716', '2026-09-08 20:11:18', 1, 0, '2026-09-08 14:16:18'),
-(4, 7, 2, '337592', '2026-09-09 08:32:23', 1, 0, '2026-09-09 02:37:23'),
-(6, 8, 3, '820378', '2026-09-09 09:12:39', 0, 0, '2026-09-09 03:17:39'),
-(8, 7, 4, '193368', '2026-09-09 09:15:08', 1, 0, '2026-09-09 03:20:08'),
-(9, 9, 5, '747699', '2026-09-09 09:19:51', 1, 0, '2026-09-09 03:24:51'),
-(11, 10, 6, '780211', '2026-09-09 09:32:02', 1, 0, '2026-09-09 03:37:02'),
-(12, 11, 7, '110482', '2026-09-10 11:44:25', 1, 0, '2026-09-10 05:49:25'),
-(13, 11, 7, '730283', '2026-09-10 11:46:24', 1, 0, '2026-09-10 05:51:24'),
-(14, 11, 8, '275311', '2026-09-10 11:50:56', 1, 0, '2026-09-10 05:55:56'),
-(30, 12, 9, '916812', '2026-09-10 12:12:38', 1, 0, '2026-09-10 06:27:08'),
-(31, 13, 10, '283704', '2026-09-10 12:41:26', 1, 0, '2026-09-10 06:55:56'),
-(32, 6, 11, '$2y$10$204fgf5noXzUzWyjQql9JuiWrsEFQir1ikEssfFVj.oxocVJXScL6', '2026-09-10 21:57:52', 1, 0, '2026-09-10 16:12:22'),
-(35, 7, 12, '$2y$10$1VaTGHsl1QLvS3yD2yUK0e7y4xL5gbS3eoeDcQzbWlkZCDoEMQmBq', '2026-09-11 08:29:29', 1, 0, '2026-09-11 02:43:59'),
-(37, 7, 4, '$2y$10$QDYnAoXQkgaH7MFgomICo.kYF4jimdTHgS41cH4WbQh97D1RQduVq', '2026-09-11 09:07:14', 1, 1, '2026-09-11 03:21:44'),
-(39, 6, 13, '$2y$10$v.l5AT5CS92MUb69iaeTFuKGeCLJrlC4yjwfE2oVEKJiCbybjmQGe', '2026-09-11 21:47:10', 1, 0, '2026-09-11 16:01:40');
-
 -- --------------------------------------------------------
 
 --
@@ -166,8 +128,10 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `refund_reference` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `refunded_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `reservation_id` (`reservation_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY `reservation_id` (`reservation_id`),
+  UNIQUE KEY `uq_payments_transaction_reference` (`transaction_reference`),
+  UNIQUE KEY `uq_payments_reservation` (`reservation_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `payments`
@@ -187,6 +151,31 @@ INSERT INTO `payments` (`id`, `reservation_id`, `amount`, `payment_method`, `tra
 -- --------------------------------------------------------
 
 --
+--
+-- Table structure for table `bookings`
+--
+
+DROP TABLE IF EXISTS `bookings`;
+CREATE TABLE IF NOT EXISTS `bookings` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `reservation_id` int NOT NULL,
+  `booking_reference` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` int NOT NULL,
+  `room_id` int NOT NULL,
+  `check_in` date NOT NULL,
+  `check_out` date NOT NULL,
+  `guests` int NOT NULL DEFAULT '1',
+  `special_requests` text COLLATE utf8mb4_unicode_ci,
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'confirmed',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bookings_reservation` (`reservation_id`),
+  UNIQUE KEY `uq_bookings_reference` (`booking_reference`),
+  KEY `idx_bookings_user` (`user_id`),
+  KEY `idx_bookings_room_dates` (`room_id`,`check_in`,`check_out`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Table structure for table `reservations`
 --
 
@@ -210,7 +199,7 @@ CREATE TABLE IF NOT EXISTS `reservations` (
   `cancellation_approved_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `reservations`
@@ -250,8 +239,9 @@ CREATE TABLE IF NOT EXISTS `rooms` (
   `image` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `room_number` (`room_number`)
-) ENGINE=MyISAM AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY `room_number` (`room_number`),
+  KEY `room_type_status` (`room_type`, `status`)
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `rooms`
@@ -269,6 +259,8 @@ INSERT INTO `rooms` (`id`, `room_number`, `room_type`, `description`, `price`, `
 (9, '204', 'Standard Double', 'Spacious double room suitable for two guests.', 185.00, 2, 2, 'available', NULL, '2026-09-08 15:02:13'),
 (10, '301', 'Deluxe Ocean View', 'Luxury room with beautiful ocean views.', 285.00, 2, 3, 'available', NULL, '2026-09-08 15:02:13'),
 (11, '302', 'Deluxe Ocean View', 'Luxury room with beautiful ocean views.', 285.00, 2, 3, 'available', NULL, '2026-09-08 15:02:13'),
+(14, '401', 'Executive Suite', 'Spacious luxury with refined facilities and exceptional service for special stays.', 450.00, 4, 4, 'available', NULL, '2026-09-08 15:02:13'),
+(15, '402', 'Executive Suite', 'Spacious luxury with refined facilities and exceptional service for special stays.', 450.00, 4, 4, 'available', NULL, '2026-09-08 15:02:13'),
 (12, '501', 'Presidential Suite', 'Large premium suite with panoramic views.', 850.00, 4, 5, 'available', NULL, '2026-09-08 15:02:13'),
 (13, '502', 'Presidential Suite', 'Large premium suite with panoramic views.', 850.00, 4, 5, 'available', NULL, '2026-09-08 15:02:13');
 
@@ -292,12 +284,11 @@ CREATE TABLE IF NOT EXISTS `users` (
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=MyISAM AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `users`
 --
-
 INSERT INTO `users` (`id`, `name`, `email`, `phone`, `address`, `password`, `role`, `created_at`, `deleted_at`) VALUES
 (1, 'Hotel Administrator', 'admin@luxestay.com', NULL, NULL, '$2y$10$uTXgKxCPEBejJuT1e9essu0ZiYLRnGTrCbuB6lw2rHXiuC3rnvg92', 'admin', '2026-08-24 14:33:41', NULL),
 (2, 'test', 'test@gmail.com', '123456789', 'ktm', '$2y$10$0C.U29DG0ITQVpJdX0VtHeGJgXQweMzvPH.XPweUmRObSXRAb5Q1y', 'guest', '2026-08-24 14:39:17', NULL),

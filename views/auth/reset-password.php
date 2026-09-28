@@ -16,6 +16,10 @@ if (
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
 
@@ -77,6 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <span class="logo-icon">✦</span>
             Luxe<span>Stay</span>
         </a>
+        <div class="site-location">Budhanilkantha, Kathmandu, Nepal</div>
 
         <h1>Reset Password</h1>
         <p>Create a new password for your LuxeStay account.</p>
@@ -88,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <label for="password">New Password</label>
             <input
                 id="password"

@@ -9,11 +9,30 @@ if (session_status() === PHP_SESSION_NONE) {
 requireLogin();
 
 $sessionId = trim($_GET['session_id'] ?? '');
+$userId = (int) ($_SESSION['user']['id'] ?? 0);
 
-if ($sessionId === '') {
+if ($sessionId === '' || $userId <= 0) {
     header('Location: /views/payments/index.php');
     exit;
 }
+
+require_once __DIR__ . '/../../controllers/PaymentController.php';
+
+$confirmation = (new PaymentController())->confirmCheckoutSession(
+    $sessionId,
+    $userId
+);
+
+if ($confirmation['success'] && !empty($confirmation['payment_id'])) {
+    header(
+        'Location: /views/payments/receipt.php?payment_id=' .
+        (int) $confirmation['payment_id']
+    );
+    exit;
+}
+
+$confirmationMessage = $confirmation['message']
+    ?? 'Unable to confirm the payment.';
 
 ?>
 
@@ -104,35 +123,7 @@ if ($sessionId === '') {
 
 <body class="customer-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-    <a href="/index.php">Home</a>
-    <a href="/views/rooms/index.php">Rooms</a>
-    <a href="/views/reservations/index.php">My Reservations</a>
-    <a href="/views/payments/index.php">Payments</a>
-    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-    <a href="/views/feedback/index.php">Reviews</a>
-    <a href="/views/customers/profile.php">Profile</a>
-    <a class="nav-cta" href="/logout.php">Logout</a>
-</nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 
 <main class="success-container">
@@ -148,24 +139,18 @@ if ($sessionId === '') {
     </p>
 
     <h1>
-        Payment Processing
+        Payment Confirmation
     </h1>
 
     <p>
-        Thank you. Stripe has returned you to LuxeStay.
+        Stripe returned you to LuxeStay, but the payment could not be recorded automatically.
     </p>
 
     <div class="payment-note">
-
-        <strong>
-            Your payment is being confirmed.
-        </strong>
-
+        <strong><?= htmlspecialchars($confirmationMessage) ?></strong>
         <p>
-            Please wait a moment while LuxeStay
-            receives the payment confirmation from Stripe.
+            If your Stripe dashboard shows the payment as successful, refresh this page once or open My Payments.
         </p>
-
     </div>
 
     <a

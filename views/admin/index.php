@@ -353,88 +353,6 @@ $occupancy = $totalRooms > 0
 
 /*
 |--------------------------------------------------------------------------
-| Room Availability Overview
-|--------------------------------------------------------------------------
-|
-| Shows every room and its current / next reservation.
-|
-| Priority:
-|
-| 1. Occupied Now
-| 2. Upcoming Reservation
-| 3. Available
-|
-*/
-
-$roomAvailability = [];
-
-try {
-
-    $roomAvailabilityStmt = $db->query("
-        SELECT
-            rm.id,
-            rm.room_number,
-            rm.room_type,
-            rm.price,
-            rm.capacity,
-            rm.floor,
-            rm.status AS room_status,
-
-            current_res.id AS current_reservation_id,
-            current_res.check_in AS current_check_in,
-            current_res.check_out AS current_check_out,
-            current_user.name AS current_guest_name,
-
-            next_res.id AS next_reservation_id,
-            next_res.check_in AS next_check_in,
-            next_res.check_out AS next_check_out,
-            next_user.name AS next_guest_name
-
-        FROM rooms rm
-
-        LEFT JOIN reservations current_res
-            ON current_res.id = (
-                SELECT r1.id
-                FROM reservations r1
-                WHERE r1.room_id = rm.id
-                AND r1.status IN ('pending', 'confirmed')
-                AND r1.check_in <= CURDATE()
-                AND r1.check_out > CURDATE()
-                ORDER BY r1.check_out ASC
-                LIMIT 1
-            )
-
-        LEFT JOIN users current_user
-            ON current_user.id = current_res.user_id
-
-        LEFT JOIN reservations next_res
-            ON next_res.id = (
-                SELECT r2.id
-                FROM reservations r2
-                WHERE r2.room_id = rm.id
-                AND r2.status IN ('pending', 'confirmed')
-                AND r2.check_in > CURDATE()
-                ORDER BY r2.check_in ASC
-                LIMIT 1
-            )
-
-        LEFT JOIN users next_user
-            ON next_user.id = next_res.user_id
-
-        ORDER BY rm.room_number ASC
-    ");
-
-    $roomAvailability = $roomAvailabilityStmt->fetchAll(
-        PDO::FETCH_ASSOC
-    );
-
-} catch (PDOException $e) {
-
-    $roomAvailability = [];
-}
-
-/*
-|--------------------------------------------------------------------------
 | Feedback Statistics
 |--------------------------------------------------------------------------
 */
@@ -457,63 +375,29 @@ try {
 
 /*
 |--------------------------------------------------------------------------
-| Daily Revenue Chart - Last 7 Days
+| Payment Revenue Chart Data
 |--------------------------------------------------------------------------
 */
 
-$chartLabels = [];
-$chartRevenue = [];
+$chartDaily = [];
 
 try {
-
     $chartStmt = $db->query("
         SELECT
             DATE(paid_at) AS payment_date,
             COALESCE(SUM(amount), 0) AS revenue
         FROM payments
         WHERE LOWER(status) = 'paid'
-        AND paid_at IS NOT NULL
-        AND DATE(paid_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+          AND paid_at IS NOT NULL
         GROUP BY DATE(paid_at)
         ORDER BY payment_date ASC
     ");
 
-    $chartRows =
-        $chartStmt->fetchAll(PDO::FETCH_ASSOC);
-
-    /*
-     * Create all 7 dates.
-     * This also shows dates with $0 revenue.
-     */
-    $revenueByDate = [];
-
-    foreach ($chartRows as $row) {
-
-        $revenueByDate[
-            $row['payment_date']
-        ] = (float) $row['revenue'];
+    foreach ($chartStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $chartDaily[$row['payment_date']] = (float) $row['revenue'];
     }
-
-    for ($i = 6; $i >= 0; $i--) {
-
-        $date = date(
-            'Y-m-d',
-            strtotime("-{$i} days")
-        );
-
-        $chartLabels[] = date(
-            'M j',
-            strtotime($date)
-        );
-
-        $chartRevenue[] =
-            $revenueByDate[$date] ?? 0;
-    }
-
 } catch (PDOException $e) {
-
-    $chartLabels = [];
-    $chartRevenue = [];
+    $chartDaily = [];
 }
 
 ?>
@@ -959,98 +843,35 @@ try {
 
     }
 
+    .revenue-range-control {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        font-weight: 800;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: .08em;
+    }
+
+    .revenue-range-control select {
+        min-width: 155px;
+        padding: 11px 36px 11px 13px;
+        border: 1px solid #d7dce3;
+        border-radius: 9px;
+        background: #fff;
+        color: #102a4c;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
 </style>
 
 </head>
 
 <body class="admin-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-        <?php if ($isCeoDashboard): ?>
-        <a href="/index.php">Home</a>
-        <a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/customers.php">Guests</a>
-        <a href="/views/admin/rooms.php">Rooms</a>
-        <a href="/views/admin/reports.php">Reports</a>
-        <a href="/views/admin/administrators.php">Administrators</a>
-        <a href="/views/notifications/index.php">Notifications</a>
-        <a href="/views/admin/feedback.php">Reviews</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php else: ?>
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/admin/index.php">
-            Dashboard
-        </a>
-
-        <?php if (!$isCeoDashboard): ?><a href="/views/admin/reservations.php">
-            Reservations
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/customers.php">
-            Guests
-        </a>
-
-        <a href="/views/admin/rooms.php">
-            Rooms
-        </a>
-
-        <?php if (!$isCeoDashboard): ?><a href="/views/admin/payments.php">
-            Payments
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/reports.php">
-            Reports
-        </a>
-
-        <a href="/views/admin/feedback.php">
-            Reviews
-        </a>
-
-        <a href="/views/notifications/index.php">
-            Notifications
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <?php if ($isCeoDashboard): ?>
-            <a href="/views/admin/administrators.php">
-                Administrators
-            </a>
-        <?php endif; ?>
-
-        <a class="nav-cta" href="/logout.php">
-            Logout
-        </a>
-        <?php endif; ?>
-
-    </nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 <main class="admin-dashboard<?= $isCeoDashboard ? ' ceo-dashboard' : '' ?>">
 
@@ -1151,21 +972,26 @@ try {
             </h2>
 
             <p>
-                Monthly revenue from successfully completed payments.
+                Revenue from successfully completed payments. Use the range selector to change the period.
             </p>
 
         </div>
 
-        <button
-            type="button"
-            id="overviewToggle"
-            class="overview-toggle"
-        >
-            Payment Overview
-            <span class="arrow">
-                ▼
-            </span>
-        </button>
+        <label class="revenue-range-control" for="revenueRange">
+            <span>Chart range</span>
+            <select id="revenueRange">
+                <option value="7">Last 7 Days</option>
+                <option value="30">Last 30 Days</option>
+                <option value="this_month">This Month</option>
+                <option value="last_month">Last Month</option>
+                <option value="90">Last 3 Months</option>
+                <option value="180">Last 6 Months</option>
+                <option value="this_year">This Year</option>
+                <option value="last_year">Last Year</option>
+                <option value="365">Last 365 Days</option>
+                <option value="all">All Time</option>
+            </select>
+        </label>
 
     </div>
 
@@ -1182,14 +1008,9 @@ try {
 
             <div class="revenue-main">
 
-                <h2>
-                    $<?= number_format(
-                        array_sum($chartRevenue),
-                        2
-                    ) ?>
-                </h2>
+                <h2>$0.00</h2>
 
-                <span class="revenue-label">
+                <span class="revenue-label" id="revenueRangeLabel">
                     Revenue - Last 7 Days
                 </span>
 
@@ -1197,7 +1018,7 @@ try {
 
         </div>
 
-        <div class="date-badge">
+        <div class="date-badge" id="revenueDateBadge">
             Last 7 Days
         </div>
 
@@ -1215,95 +1036,14 @@ try {
 
     <div class="revenue-footer">
 
-        <span>
-            Daily Revenue
-        </span>
-
-        <strong>
-            <?= date(
-                'M j',
-                strtotime('-6 days')
-            ) ?>
-            -
-            <?= date('M j, Y') ?>
-        </strong>
+        <span id="revenueFooterLabel">Daily Revenue</span>
+        <strong id="revenueFooterDates"></strong>
 
     </div>
 
 </article>
 
 
-    <div
-        id="paymentOverview"
-        class="payment-overview"
-    >
-
-        <div class="payment-summary">
-
-            <article class="summary-box revenue">
-
-                <span class="eyebrow">
-                    TODAY'S PAID REVENUE
-                </span>
-
-                <strong>
-                    $<?= number_format(
-                        $todayRevenue,
-                        2
-                    ) ?>
-                </strong>
-
-            </article>
-
-
-            <article class="summary-box total">
-
-                <span class="eyebrow">
-                    TOTAL PAID REVENUE
-                </span>
-
-                <strong>
-                    $<?= number_format(
-                        $totalPaidRevenue,
-                        2
-                    ) ?>
-                </strong>
-
-            </article>
-
-
-            <article class="summary-box pending">
-
-                <span class="eyebrow">
-                    PENDING PAYMENTS
-                </span>
-
-                <strong>
-                    <?= number_format(
-                        $pendingPayments
-                    ) ?>
-                </strong>
-
-            </article>
-
-
-            <article class="summary-box paid">
-
-                <span class="eyebrow">
-                    COMPLETED PAYMENTS
-                </span>
-
-                <strong>
-                    <?= number_format(
-                        $paidPayments
-                    ) ?>
-                </strong>
-
-            </article>
-
-        </div>
-
-    </div>
 
 </section>
 <?php endif; ?>
@@ -1666,309 +1406,7 @@ try {
     </div>
 
 </section>
-
-
-<!-- ROOM AVAILABILITY OVERVIEW -->
-
-<section class="room-overview">
-
-    <div class="room-overview-header">
-
-        <div>
-
-            <p class="eyebrow">
-                LIVE ROOM STATUS
-            </p>
-
-            <h2>
-                Room Availability Overview
-            </h2>
-
-            <p>
-                See which rooms are occupied, reserved, or available and view reservation dates and guest information.
-            </p>
-
-            <?php if (isCEO()): ?>
-                <p><a href="/views/admin/administrators.php">Manage Administrators →</a></p>
-            <?php endif; ?>
-
-        </div>
-
-        <a
-            href="/views/admin/rooms.php"
-            class="manage-rooms-btn"
-        >
-            Manage Rooms →
-        </a>
-
-    </div>
-
-
-    <div class="room-table-card">
-
-        <div class="room-table-wrapper">
-
-            <table class="room-table">
-
-                <thead>
-
-                    <tr>
-
-                        <th>
-                            Room
-                        </th>
-
-                        <th>
-                            Type
-                        </th>
-
-                        <th>
-                            Capacity
-                        </th>
-
-                        <th>
-                            Status
-                        </th>
-
-                        <th>
-                            Guest
-                        </th>
-
-                        <th>
-                            Check-in
-                        </th>
-
-                        <th>
-                            Reserved Until
-                        </th>
-
-                        <th>
-                            Reservation
-                        </th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody>
-
-                <?php if (empty($roomAvailability)): ?>
-
-                    <tr>
-
-                        <td
-                            colspan="8"
-                            class="empty-room-data"
-                        >
-                            No room data found.
-                        </td>
-
-                    </tr>
-
-                <?php else: ?>
-
-                    <?php foreach ($roomAvailability as $room): ?>
-
-                        <?php
-
-                        /*
-                        |--------------------------------------------------------------------------
-                        | Determine Room Display Status
-                        |--------------------------------------------------------------------------
-                        */
-
-                        $displayStatus = 'available';
-                        $statusLabel = 'Available';
-
-                        $guestName = '—';
-                        $checkIn = '—';
-                        $checkOut = '—';
-                        $reservationId = '—';
-
-                        /*
-                        | Room currently occupied
-                        */
-
-                        if (
-                            !empty(
-                                $room['current_reservation_id']
-                            )
-                        ) {
-
-                            $displayStatus = 'occupied';
-                            $statusLabel = 'Occupied';
-
-                            $guestName =
-                                $room['current_guest_name']
-                                ?? 'Unknown';
-
-                            $checkIn =
-                                $room['current_check_in']
-                                ?? '—';
-
-                            $checkOut =
-                                $room['current_check_out']
-                                ?? '—';
-
-                            $reservationId =
-                                '#' .
-                                (
-                                    $room['current_reservation_id']
-                                    ?? ''
-                                );
-
-                        /*
-                        | Future reservation
-                        */
-
-                        } elseif (
-                            !empty(
-                                $room['next_reservation_id']
-                            )
-                        ) {
-
-                            $displayStatus = 'reserved';
-                            $statusLabel = 'Reserved';
-
-                            $guestName =
-                                $room['next_guest_name']
-                                ?? 'Unknown';
-
-                            $checkIn =
-                                $room['next_check_in']
-                                ?? '—';
-
-                            $checkOut =
-                                $room['next_check_out']
-                                ?? '—';
-
-                            $reservationId =
-                                '#' .
-                                (
-                                    $room['next_reservation_id']
-                                    ?? ''
-                                );
-
-                        /*
-                        | Physical room maintenance
-                        */
-
-                        } elseif (
-                            isset($room['room_status']) &&
-                            strtolower($room['room_status'])
-                            === 'maintenance'
-                        ) {
-
-                            $displayStatus = 'maintenance';
-                            $statusLabel = 'Maintenance';
-
-                        }
-
-                        ?>
-
-                        <tr>
-
-                            <td class="room-number">
-
-                                Room
-                                <?= htmlspecialchars(
-                                    $room['room_number']
-                                    ?? $room['id']
-                                ) ?>
-
-                            </td>
-
-
-                            <td>
-
-                                <?= htmlspecialchars(
-                                    $room['room_type']
-                                    ?? 'Room'
-                                ) ?>
-
-                            </td>
-
-
-                            <td>
-
-                                <?= (int) (
-                                    $room['capacity']
-                                    ?? 0
-                                ) ?>
-
-                                Guests
-
-                            </td>
-
-
-                            <td>
-
-                                <span
-                                    class="availability-status availability-<?= htmlspecialchars($displayStatus) ?>"
-                                >
-
-                                    <?= htmlspecialchars(
-                                        $statusLabel
-                                    ) ?>
-
-                                </span>
-
-                            </td>
-
-
-                            <td class="guest-name">
-
-                                <?= htmlspecialchars(
-                                    $guestName
-                                ) ?>
-
-                            </td>
-
-
-                            <td>
-
-                                <?= htmlspecialchars(
-                                    $checkIn
-                                ) ?>
-
-                            </td>
-
-
-                            <td>
-
-                                <?= htmlspecialchars(
-                                    $checkOut
-                                ) ?>
-
-                            </td>
-
-
-                            <td>
-
-                                <?= htmlspecialchars(
-                                    $reservationId
-                                ) ?>
-
-                            </td>
-
-                        </tr>
-
-                    <?php endforeach; ?>
-
-                <?php endif; ?>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </div>
-
-</section>
 <?php endif; ?>
-
-
 
 
 <!-- MANAGEMENT -->
@@ -2114,188 +1552,120 @@ ceoChart('ceoRatingChart', {
 });
 <?php endif; ?>
 
-const paymentLabels =
-    <?= json_encode(
-        $chartLabels,
-        JSON_HEX_TAG |
-        JSON_HEX_APOS |
-        JSON_HEX_AMP |
-        JSON_HEX_QUOT
-    ) ?>;
+const revenueDailyData = <?= json_encode($chartDaily, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+const revenueRange = document.getElementById('revenueRange');
+const revenueCanvas = document.getElementById('paymentRevenueChart');
+const revenueMainValue = document.querySelector('.revenue-main h2');
+const revenueRangeLabel = document.getElementById('revenueRangeLabel');
+const revenueDateBadge = document.getElementById('revenueDateBadge');
+const revenueFooterDates = document.getElementById('revenueFooterDates');
+let paymentRevenueChart = null;
 
-const paymentRevenue =
-    <?= json_encode(
-        $chartRevenue
-    ) ?>;
+const formatMoney = value => '$' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatDate = date => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const isoDate = date => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
 
+function getRange(option) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let start = new Date(today);
+    let end = new Date(today);
+    let label = 'Last 7 Days';
+    let footerLabel = 'Daily Revenue';
 
-/*
-|--------------------------------------------------------------------------
-| Payment Revenue Chart
-|--------------------------------------------------------------------------
-*/
+    if (option === '7') { start.setDate(start.getDate() - 6); label = 'Last 7 Days'; }
+    else if (option === '30') { start.setDate(start.getDate() - 29); label = 'Last 30 Days'; }
+    else if (option === 'this_month') { start = new Date(today.getFullYear(), today.getMonth(), 1); label = 'This Month'; }
+    else if (option === 'last_month') { start = new Date(today.getFullYear(), today.getMonth() - 1, 1); end = new Date(today.getFullYear(), today.getMonth(), 0); label = 'Last Month'; }
+    else if (option === '90') { start.setDate(start.getDate() - 89); label = 'Last 3 Months'; }
+    else if (option === '180') { start.setDate(start.getDate() - 179); label = 'Last 6 Months'; }
+    else if (option === 'this_year') { start = new Date(today.getFullYear(), 0, 1); label = 'This Year'; }
+    else if (option === 'last_year') { start = new Date(today.getFullYear() - 1, 0, 1); end = new Date(today.getFullYear() - 1, 11, 31); label = 'Last Year'; }
+    else if (option === '365') { start.setDate(start.getDate() - 364); label = 'Last 365 Days'; }
+    else if (option === 'all') {
+        const keys = Object.keys(revenueDailyData).sort();
+        if (keys.length) {
+            start = new Date(keys[0] + 'T00:00:00');
+        }
+        label = 'All Time';
+    }
 
-const chartCanvas =
-    document.getElementById(
-        'paymentRevenueChart'
-    );
+    return { start, end, label, footerLabel };
+}
 
-if (chartCanvas) {
+function buildChart(option) {
+    if (!revenueCanvas) return;
+    const range = getRange(option);
+    const daily = [];
+    const cursor = new Date(range.start);
+    while (cursor <= range.end) {
+        const key = isoDate(cursor);
+        daily.push({ date: new Date(cursor), value: Number(revenueDailyData[key] || 0) });
+        cursor.setDate(cursor.getDate() + 1);
+    }
 
-    new Chart(
-        chartCanvas,
-        {
-            type: 'line',
+    let points = daily;
+    if (option === 'this_year' || option === 'last_year' || option === 'all' || option === '180') {
+        const monthly = {};
+        daily.forEach(point => {
+            const key = `${point.date.getFullYear()}-${String(point.date.getMonth() + 1).padStart(2, '0')}`;
+            monthly[key] = (monthly[key] || 0) + point.value;
+        });
+        points = Object.keys(monthly).sort().map(key => ({ date: new Date(key + '-01T00:00:00'), value: monthly[key] }));
+        range.footerLabel = 'Monthly Revenue';
+    }
 
-            data: {
+    const labels = points.map(point => range.footerLabel === 'Monthly Revenue'
+        ? point.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        : point.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    const values = points.map(point => point.value);
+    const total = values.reduce((sum, value) => sum + value, 0);
 
-                labels: paymentLabels,
+    revenueMainValue.textContent = formatMoney(total);
+    revenueRangeLabel.textContent = `Revenue - ${range.label}`;
+    revenueDateBadge.textContent = range.label;
+    revenueFooterDates.textContent = daily.length
+        ? `${formatDate(daily[0].date)} - ${formatDate(daily[daily.length - 1].date)}`
+        : 'No payment data';
+    document.getElementById('revenueFooterLabel').textContent = range.footerLabel;
 
-                datasets: [
-                    {
-                        label: 'Paid Revenue',
-
-                        data: paymentRevenue,
-
-                        borderWidth: 3,
-
-                        tension: 0.35,
-
-                        fill: true,
-
-                        pointRadius: 4,
-
-                        pointHoverRadius: 7
-                    }
-                ]
+    if (paymentRevenueChart) paymentRevenueChart.destroy();
+    paymentRevenueChart = new Chart(revenueCanvas, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [{
+                label: 'Paid Revenue',
+                data: values,
+                borderWidth: 3,
+                tension: 0.35,
+                fill: true,
+                pointRadius: points.length > 60 ? 1.5 : 4,
+                pointHoverRadius: 7
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+                legend: { display: true },
+                tooltip: { callbacks: { label: context => ' Revenue: ' + formatMoney(context.parsed.y) } }
             },
-
-            options: {
-
-                responsive: true,
-
-                maintainAspectRatio: false,
-
-                interaction: {
-                    intersect: false,
-                    mode: 'index'
-                },
-
-                plugins: {
-
-                    legend: {
-                        display: true
-                    },
-
-                    tooltip: {
-
-                        callbacks: {
-
-                            label: function(context) {
-
-                                return ' Revenue: $' +
-
-                                    Number(
-                                        context.parsed.y
-                                    ).toLocaleString(
-                                        'en-US',
-                                        {
-                                            minimumFractionDigits: 2,
-                                            maximumFractionDigits: 2
-                                        }
-                                    );
-                            }
-                        }
-                    }
-                },
-
-                scales: {
-
-                    y: {
-
-                        beginAtZero: true,
-
-                        ticks: {
-
-                            callback: function(value) {
-
-                                return '$' +
-
-                                    Number(value)
-                                    .toLocaleString(
-                                        'en-US'
-                                    );
-                            }
-                        }
-                    }
-                }
-            }
+            scales: { y: { beginAtZero: true, ticks: { callback: value => formatMoney(value).replace('.00', '') } } }
         }
-    );
+    });
 }
 
-
-/*
-|--------------------------------------------------------------------------
-| Payment Overview Toggle
-|--------------------------------------------------------------------------
-*/
-
-const overviewToggle =
-    document.getElementById(
-        'overviewToggle'
-    );
-
-const paymentOverview =
-    document.getElementById(
-        'paymentOverview'
-    );
-
-if (
-    overviewToggle &&
-    paymentOverview
-) {
-
-    overviewToggle.addEventListener(
-        'click',
-
-        function() {
-
-            const isOpen =
-                paymentOverview.classList.contains(
-                    'show'
-                );
-
-            if (isOpen) {
-
-                paymentOverview.classList.remove(
-                    'show'
-                );
-
-                overviewToggle.classList.remove(
-                    'active'
-                );
-
-                overviewToggle.innerHTML =
-                    'Payment Overview <span class="arrow">▼</span>';
-
-            } else {
-
-                paymentOverview.classList.add(
-                    'show'
-                );
-
-                overviewToggle.classList.add(
-                    'active'
-                );
-
-                overviewToggle.innerHTML =
-                    'Hide Payment Overview <span class="arrow">▲</span>';
-            }
-        }
-    );
+if (revenueRange) {
+    revenueRange.addEventListener('change', () => buildChart(revenueRange.value));
+    buildChart(revenueRange.value);
 }
-
 </script>
 
 </body>

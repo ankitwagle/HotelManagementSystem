@@ -342,3 +342,12 @@ input:valid:not(:placeholder-shown) {
         padding: 25px 18px;
     }
 }
+.auth-brand + .site-location {
+    margin-top: -14px;
+    margin-bottom: 20px;
+    color: #7a6a52;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .35px;
+}

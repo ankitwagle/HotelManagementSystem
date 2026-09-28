@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Kathmandu');
 require_once __DIR__ . '/../vendor/autoload.php';
 
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
@@ -12,7 +13,39 @@ $dotenv->safeLoad();
 */
 
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.cookie_samesite', 'Lax');
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        ini_set('session.cookie_secure', '1');
+    }
     session_start();
+}
+
+
+/**
+ * Return the current session CSRF token, creating it when needed.
+ */
+function csrfToken(): string
+{
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    return $_SESSION['csrf_token'];
+}
+
+/**
+ * Verify a CSRF token on every state-changing POST request.
+ */
+function verifyCsrfToken(): void
+{
+    $token = (string) ($_POST['csrf_token'] ?? '');
+    $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+
+    if ($token === '' || $sessionToken === '' || !hash_equals($sessionToken, $token)) {
+        http_response_code(419);
+        exit('Invalid or expired security token. Please refresh the page and try again.');
+    }
 }
 
 
@@ -34,12 +67,12 @@ define(
 
 define('HOTEL_NAME', 'LuxeStay Hotel');
 define('HOTEL_CITY', 'Budhanilkantha, Kathmandu, Nepal');
-define('HOTEL_ADDRESS', '');
-define('HOTEL_LATITUDE', '');
-define('HOTEL_LONGITUDE', '');
-define('HOTEL_MAP_URL', '');
-define('HOTEL_PHONE', '');
-define('HOTEL_EMAIL', '');
+define('HOTEL_ADDRESS', 'Budhanilkantha, Kathmandu, Nepal');
+define('HOTEL_LATITUDE', '27.7766');
+define('HOTEL_LONGITUDE', '85.3637');
+define('HOTEL_MAP_URL', 'https://www.google.com/maps/search/?api=1&query=Budhanilkantha%2C+Kathmandu%2C+Nepal');
+define('HOTEL_PHONE', '+977-9898989898');
+define('HOTEL_EMAIL', 'contact@luxestay.com');
 
 
 /*

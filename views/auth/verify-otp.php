@@ -15,6 +15,10 @@ $error = '';
 $success = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (isset($_POST['resend_login_otp'])) {
         $otpResult = (new OtpController())->sendLoginOtp(
@@ -85,6 +89,7 @@ $loginResendRemaining = max(
             <span class="logo-icon">✦</span>
             Luxe<span>Stay</span>
         </a>
+        <div class="site-location">Budhanilkantha, Kathmandu, Nepal</div>
 
         <h1>Verify Your Login</h1>
 
@@ -103,6 +108,7 @@ $loginResendRemaining = max(
         <?php endif; ?>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
             <label for="otp_code">Verification Code</label>
 
@@ -123,6 +129,7 @@ $loginResendRemaining = max(
         </form>
 
         <form method="POST" action="">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
             <input type="hidden" name="resend_login_otp" value="1">
             <button
                 id="resend-login-otp"

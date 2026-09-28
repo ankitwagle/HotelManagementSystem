@@ -50,6 +50,10 @@ $search = trim($_GET['search'] ?? '');
 |--------------------------------------------------------------------------
 */
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     isset($_POST['delete_customer'])
@@ -486,83 +490,7 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
 
 <body class="admin-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-        <?php if (isCEO()): ?>
-        <a href="/index.php">Home</a><a href="/views/admin/index.php">Dashboard</a>
-        <a href="/views/admin/customers.php">Guests</a><a href="/views/admin/rooms.php">Rooms</a>
-        <a href="/views/admin/reports.php">Reports</a><a href="/views/admin/administrators.php">Administrators</a>
-        <a href="/views/notifications/index.php">Notifications</a><a href="/views/admin/feedback.php">Reviews</a>
-        <a href="/views/customers/profile.php">Profile</a>
-        <a class="nav-cta" href="/logout.php">Logout</a>
-        <?php else: ?>
-        <a href="/index.php">
-            Home
-        </a>
-
-        <a href="/views/admin/index.php">
-            Dashboard
-        </a>
-
-        <?php if (isOperationalAdmin()): ?><a href="/views/admin/reservations.php">
-            Reservations
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/customers.php">
-            Guests
-        </a>
-
-        <a href="/views/admin/rooms.php">
-            Rooms
-        </a>
-
-        <?php if (isOperationalAdmin()): ?><a href="/views/admin/payments.php">
-            Payments
-        </a>
-        <?php endif; ?>
-
-        <a href="/views/admin/reports.php">
-            Reports
-        </a>
-
-        <a href="/views/admin/feedback.php">
-            Reviews
-        </a>
-
-        <?php if (isCEO()): ?><a href="/views/admin/administrators.php">Administrators</a><?php endif; ?>
-
-        <a href="/views/notifications/index.php">
-            Notifications
-        </a>
-
-        <a href="/views/customers/profile.php">
-            Profile
-        </a>
-
-        <a class="nav-cta" href="/logout.php">
-            Logout
-        </a>
-        <?php endif; ?>
-    </nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 <main class="admin-page">
 
@@ -766,6 +694,7 @@ $customers = $customerStmt->fetchAll(PDO::FETCH_ASSOC);
                                 'Are you sure you want to delete this customer?'
                             );"
                         >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                             <input
                                 type="hidden"

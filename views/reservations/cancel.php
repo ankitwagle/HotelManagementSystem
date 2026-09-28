@@ -27,6 +27,10 @@ $messageType = 'success';
 */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $reservationId =
         (int) ($_POST['reservation_id'] ?? 0);
@@ -153,7 +157,9 @@ $deadlineTimestamp = !empty($reservation['payment_deadline_at'])
     ? strtotime($reservation['payment_deadline_at'])
     : 0;
 $deadlineRemaining = max(0, $deadlineTimestamp - time());
-$isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRemaining <= 0;
+$hasPaymentDeadline = !empty($reservation['payment_deadline_at']);
+$isDeadlineExpired = !$hasPaymentDeadline || $deadlineRemaining <= 0;
+$isCancellationAllowed = !empty($reservation['check_in']) && $reservation['check_in'] > date('Y-m-d');
 ?>
 
 <!DOCTYPE html>
@@ -282,35 +288,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
 
 <body class="customer-ui">
 
-<header>
-
-    <div class="logo">
-
-        <a
-            href="/index.php"
-            style="
-                color: inherit;
-                text-decoration: none;
-            "
-        >
-            <span class="logo-icon">✦</span>
-            Luxe<span>Stay</span>
-        </a>
-
-    </div>
-
-    <nav>
-    <a href="/index.php">Home</a>
-    <a href="/views/rooms/index.php">Rooms</a>
-    <a href="/views/reservations/index.php">My Reservations</a>
-    <a href="/views/payments/index.php">Payments</a>
-    <a href="/views/notifications/index.php">Notifications<?php require __DIR__ . '/../partials/notification-badge.php'; ?></a>
-    <a href="/views/feedback/index.php">Reviews</a>
-    <a href="/views/customers/profile.php">Profile</a>
-    <a class="nav-cta" href="/logout.php">Logout</a>
-</nav>
-
-</header>
+<?php require __DIR__ . '/../partials/site-header.php'; ?>
 
 
 <main>
@@ -332,7 +310,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
 
 </section>
 
-<?php if ($reservation['status'] === 'pending'): ?>
+<?php if ($reservation['status'] === 'pending' && $isCancellationAllowed): ?>
 
     <div class="status-panel pending">
 
@@ -374,7 +352,14 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
         <p>Your reservation is confirmed and payment has been completed.</p>
     </div>
 
-<?php elseif ($reservation['status'] === 'expired'): ?>
+<?php elseif (in_array($reservation['status'], ['pending', 'confirmed', 'approved'], true) && !$isCancellationAllowed): ?>
+
+            <div class="status-panel cancelled">
+                <h2>Cancellation Unavailable</h2>
+                <p>This reservation can only be cancelled before the booked check-in date. The cancellation window has now closed.</p>
+            </div>
+
+        <?php elseif ($reservation['status'] === 'expired'): ?>
 
     <div class="status-panel cancelled">
         <h2>Reservation Expired</h2>
@@ -567,6 +552,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
                     );
                 "
             >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                 <input
                     type="hidden"
@@ -595,7 +581,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
 
             </form>
 
-        <?php elseif ($reservation['status'] === 'confirmed'): ?>
+        <?php elseif ($reservation['status'] === 'confirmed' && $isCancellationAllowed): ?>
 
             <?php if (!$hasPaidPayment): ?>
 
@@ -605,6 +591,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
                         action="/views/payments/index.php"
                         style="display: inline;"
                     >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                         <input
                             type="hidden"
@@ -649,6 +636,7 @@ $isDeadlineExpired = !empty($reservation['payment_deadline_at']) && $deadlineRem
                     );
                 "
             >
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES) ?>">
 
                 <input
                     type="hidden"
