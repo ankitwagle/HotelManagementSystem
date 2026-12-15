@@ -8,3 +8,8 @@
 
 # Stripe configuration containing secrets
 /config/stripe.php
+
+# Local certificates and private keys
+*.pem
+*.key
+*.p12
